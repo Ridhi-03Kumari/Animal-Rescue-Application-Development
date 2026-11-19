@@ -16,8 +16,18 @@ const uploadRoutes = require('./routes/upload');
 const adoptionRoutes = require('./routes/adoptions');
 const errorHandler = require('./middleware/errorHandler');
 const { isDbConnected } = require('./utils/devStore');
+const { corsOptions, getAllowedOrigins } = require('./config/cors');
+const { isConfigured: isCloudinaryConfigured } = require('./config/cloudinary');
+const { isConfigured: isFirebaseConfigured } = require('./config/firebase');
 
 const app = express();
+
+const isProduction = process.env.NODE_ENV === 'production';
+
+// Trust the first reverse-proxy hop in production (Render/Railway/Nginx) so rate limiting inspects client IP
+if (isProduction || process.env.TRUST_PROXY === 'true') {
+  app.set('trust proxy', 1);
+}
 
 // Security headers with Helmet
 app.use(
@@ -27,11 +37,7 @@ app.use(
 );
 
 // Environment-driven CORS configuration
-const isProduction = process.env.NODE_ENV === 'production';
-const rawOrigins = process.env.CORS_ORIGIN;
-const allowedOrigins = rawOrigins
-  ? rawOrigins.split(',').map((o) => o.trim()).filter(Boolean)
-  : [];
+const allowedOrigins = getAllowedOrigins();
 
 if (isProduction && allowedOrigins.length === 0) {
   throw new Error(
@@ -40,33 +46,6 @@ if (isProduction && allowedOrigins.length === 0) {
   );
 }
 
-const corsOptions = {
-  origin: (origin, callback) => {
-    // Native mobile apps (React Native), curl, Postman, internal server requests send no Origin header
-    if (!origin) {
-      return callback(null, true);
-    }
-
-    if (!isProduction) {
-      // In development, allow localhost/127.0.0.1 or all dev origins if none configured
-      if (
-        allowedOrigins.length === 0 ||
-        allowedOrigins.includes(origin) ||
-        /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin)
-      ) {
-        return callback(null, true);
-      }
-    }
-
-    if (allowedOrigins.includes(origin)) {
-      return callback(null, true);
-    }
-
-    return callback(new Error('Not allowed by CORS'));
-  },
-  credentials: true,
-};
-
 app.use(cors(corsOptions));
 app.use(express.json({ limit: '10mb' }));
 app.use(express.urlencoded({ extended: true, limit: '10mb' }));
@@ -74,14 +53,35 @@ app.use(express.urlencoded({ extended: true, limit: '10mb' }));
 // Static uploads directory for animal photos
 app.use('/uploads', express.static(path.join(__dirname, '../public/uploads')));
 
-// Health check - confirms system readiness and active features
+// Health check - confirms system readiness and live dependency status
 app.get('/api/v1/health', (req, res) => {
-  res.json({
+  const dbConnected = isDbConnected();
+  const requireRealDb =
+    process.env.NODE_ENV === 'production' && process.env.ALLOW_DEMO_DB !== 'true';
+  const services = {
+    mongodb: dbConnected,
+    cloudinary: Boolean(isCloudinaryConfigured),
+    gemini: Boolean(process.env.GEMINI_API_KEY && process.env.GEMINI_API_KEY.trim()),
+    firebase: Boolean(isFirebaseConfigured()),
+  };
+
+  if (requireRealDb && !dbConnected) {
+    return res.status(503).json({
+      status: 'error',
+      message: 'Primary database is disconnected',
+      city: 'Bengaluru',
+      database: 'disconnected',
+      services,
+    });
+  }
+
+  return res.json({
     status: 'ok',
     message: 'Animal Emergency Rescue & Smart Response API is running',
     city: 'Bengaluru',
-    // 'mongodb' = real database connected, 'demo' = in-memory demo store
-    database: isDbConnected() ? 'mongodb' : 'demo',
+    // 'mongodb' = real database connected, 'demo' = in-memory dev store
+    database: dbConnected ? 'mongodb' : 'demo',
+    services,
     features: [
       'smart_dispatch_scoring',
       'gemini_ai_triage',

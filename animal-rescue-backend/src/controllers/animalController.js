@@ -77,7 +77,8 @@ exports.listAnimals = async (req, res, next) => {
 exports.getAnimalById = async (req, res, next) => {
   try {
     const { id } = req.params;
-    if (!id || (!mongoose.Types.ObjectId.isValid(id) && !getAnimalById(id))) {
+    const validId = mongoose.Types.ObjectId.isValid(id);
+    if (!id || (isDbConnected() ? !validId : (!validId && !getAnimalById(id)))) {
       return res.status(400).json({ error: 'Invalid animal ID' });
     }
 
@@ -101,11 +102,16 @@ exports.getAnimalById = async (req, res, next) => {
 // GET /api/v1/animals/case/:caseId
 exports.getAnimalByCaseId = async (req, res, next) => {
   try {
+    const { caseId } = req.params;
+    if (!caseId || (isDbConnected() && !mongoose.Types.ObjectId.isValid(caseId))) {
+      return res.status(400).json({ error: 'Invalid case ID' });
+    }
+
     let animal;
     if (isDbConnected()) {
-      animal = await Animal.findOne({ caseId: req.params.caseId }).populate('caseId').lean();
+      animal = await Animal.findOne({ caseId }).populate('caseId').lean();
     } else {
-      animal = getAnimalByCaseId(req.params.caseId);
+      animal = getAnimalByCaseId(caseId);
     }
 
     if (!animal) {
@@ -190,6 +196,10 @@ exports.createAnimalProfile = async (req, res, next) => {
       });
     }
 
+    if (isDbConnected() && !mongoose.Types.ObjectId.isValid(caseId)) {
+      return res.status(400).json({ error: 'Invalid case ID' });
+    }
+
     const payload = {
       caseId,
       animalType: animalType.toLowerCase().trim(),
@@ -232,7 +242,8 @@ exports.createAnimalProfile = async (req, res, next) => {
 exports.updateAnimalProfile = async (req, res, next) => {
   try {
     const { id } = req.params;
-    if (!id || (!mongoose.Types.ObjectId.isValid(id) && !getAnimalById(id))) {
+    const validId = mongoose.Types.ObjectId.isValid(id);
+    if (!id || (isDbConnected() ? !validId : (!validId && !getAnimalById(id)))) {
       return res.status(400).json({ error: 'Invalid animal ID' });
     }
 

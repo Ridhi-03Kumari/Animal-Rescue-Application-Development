@@ -6,6 +6,18 @@
 **/.env.*
 !**/.env.example
 
+# Firebase & service-account credentials
+*-firebase-adminsdk-*.json
+**/*-firebase-adminsdk-*.json
+serviceAccountKey.json
+**/serviceAccountKey.json
+service-account*.json
+**/service-account*.json
+secrets/
+**/secrets/
+google-services.json
+**/google-services.json
+
 # Dependencies
 node_modules/
 **/node_modules/

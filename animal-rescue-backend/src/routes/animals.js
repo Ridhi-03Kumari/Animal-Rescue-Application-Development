@@ -6,10 +6,10 @@ const { protect, optionalProtect, authorize } = require('../middleware/auth');
 // Public QR Code Lookup (scanned from phone camera or app)
 router.get('/qr/:identifier', animalController.lookupByQr);
 
-// Animal Profiles
+// Animal Profiles (specific path /case/:caseId before /:id)
 router.get('/', optionalProtect, animalController.listAnimals);
-router.get('/:id', optionalProtect, animalController.getAnimalById);
 router.get('/case/:caseId', optionalProtect, animalController.getAnimalByCaseId);
+router.get('/:id', optionalProtect, animalController.getAnimalById);
 
 // Update/Create (Rescuer or Coordinator)
 router.post('/', protect, authorize('rescuer', 'coordinator', 'admin'), animalController.createAnimalProfile);
