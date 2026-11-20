@@ -12,10 +12,13 @@ const userSchema = new mongoose.Schema(
       default: 'citizen',
     },
     profilePhotoUrl: { type: String, default: '' },
+    fcmToken: { type: String, default: null },
     resetPasswordTokenHash: { type: String, default: null },
     resetPasswordExpires: { type: Date, default: null },
   },
   { timestamps: true }
 );
+
+userSchema.index({ fcmToken: 1 }, { sparse: true });
 
 module.exports = mongoose.model('User', userSchema);

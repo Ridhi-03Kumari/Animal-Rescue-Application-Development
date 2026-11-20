@@ -6,6 +6,8 @@ const {
   getAllRescuers,
   saveRescuer,
   updateRescuer,
+  updateUser,
+  usersMap,
   populateRescuer,
 } = require('../utils/devStore');
 const {
@@ -182,31 +184,41 @@ exports.updateDeviceToken = async (req, res, next) => {
     const userId = req.user.id;
 
     if (!isDbConnected()) {
-      // Clear token from any other rescuer in devStore to avoid duplicate deliveries
+      // Clear token from any other rescuer or user in devStore to avoid duplicate deliveries
       const all = getAllRescuers();
       for (const r of all) {
-        if (r.user !== userId && r.fcmToken === token) {
+        if (String(r.user) !== String(userId) && r.fcmToken === token) {
           updateRescuer(r.user, { fcmToken: null });
+        }
+      }
+      for (const u of usersMap.values()) {
+        if (String(u._id) !== String(userId) && u.fcmToken === token) {
+          updateUser(u.phone, { fcmToken: null });
         }
       }
       let rescuer = updateRescuer(userId, { fcmToken: token });
       if (!rescuer) {
         rescuer = saveRescuer({ user: userId, fcmToken: token });
       }
+      updateUser(userId, { fcmToken: token });
       return res.status(200).json({
         success: true,
         message: 'Device token registered successfully',
       });
     }
 
-    // Remove token from any other rescuer who previously used this device
-    await Rescuer.updateMany({ fcmToken: token, user: { $ne: userId } }, { fcmToken: null });
+    // Remove token from any other rescuer or user who previously used this device
+    await Promise.all([
+      Rescuer.updateMany({ fcmToken: token, user: { $ne: userId } }, { fcmToken: null }),
+      User.updateMany({ fcmToken: token, _id: { $ne: userId } }, { fcmToken: null }),
+    ]);
 
     const rescuer = await Rescuer.findOneAndUpdate(
       { user: userId },
       { fcmToken: token },
       { new: true }
     );
+    await User.findByIdAndUpdate(userId, { fcmToken: token });
 
     if (!rescuer) {
       return res.status(404).json({ error: 'Rescuer profile not found' });
@@ -215,6 +227,34 @@ exports.updateDeviceToken = async (req, res, next) => {
     return res.status(200).json({
       success: true,
       message: 'Device token registered successfully',
+    });
+  } catch (err) {
+    next(err);
+  }
+};
+
+// DELETE /api/v1/rescuers/device-token
+exports.clearDeviceToken = async (req, res, next) => {
+  try {
+    const userId = req.user.id;
+
+    if (!isDbConnected()) {
+      updateRescuer(userId, { fcmToken: null });
+      updateUser(userId, { fcmToken: null });
+      return res.status(200).json({
+        success: true,
+        message: 'Device token cleared successfully',
+      });
+    }
+
+    await Promise.all([
+      Rescuer.findOneAndUpdate({ user: userId }, { fcmToken: null }),
+      User.findByIdAndUpdate(userId, { fcmToken: null }),
+    ]);
+
+    return res.status(200).json({
+      success: true,
+      message: 'Device token cleared successfully',
     });
   } catch (err) {
     next(err);

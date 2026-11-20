@@ -11,6 +11,8 @@ const {
   updateUser,
   saveRescuer,
   getRescuerByUserId,
+  updateRescuer,
+  rescuersMap,
   usersMap,
 } = require('../utils/devStore');
 
@@ -373,6 +375,98 @@ exports.resetPassword = async (req, res, next) => {
     res.json({
       success: true,
       message: 'Password has been reset successfully. Please log in with your new password.',
+    });
+  } catch (err) {
+    next(err);
+  }
+};
+
+// POST /api/v1/auth/device-token (Register push token for any authenticated role)
+exports.registerDeviceToken = async (req, res, next) => {
+  try {
+    const rawToken = req.body.token || req.body.fcmToken;
+    if (!rawToken || typeof rawToken !== 'string' || !rawToken.trim()) {
+      return res.status(400).json({ error: 'Device token string is required' });
+    }
+
+    const token = rawToken.trim();
+    const userId = req.user.id;
+
+    if (!isDbConnected()) {
+      for (const u of usersMap.values()) {
+        if (String(u._id) !== String(userId) && u.fcmToken === token) {
+          updateUser(u.phone, { fcmToken: null });
+        }
+      }
+      for (const r of rescuersMap.values()) {
+        if (String(r.user) !== String(userId) && r.fcmToken === token) {
+          updateRescuer(r.user, { fcmToken: null });
+        }
+      }
+      const updatedUser = updateUser(userId, { fcmToken: token });
+      if (!updatedUser) {
+        return res.status(404).json({ error: 'User not found' });
+      }
+      if (updatedUser.role === 'rescuer') {
+        const existingRescuer = getRescuerByUserId(userId);
+        if (existingRescuer) {
+          updateRescuer(userId, { fcmToken: token });
+        }
+      }
+      return res.status(200).json({
+        success: true,
+        message: 'Device token registered successfully',
+      });
+    }
+
+    // Clear token from any other user or rescuer who previously used this device
+    await Promise.all([
+      User.updateMany({ fcmToken: token, _id: { $ne: userId } }, { fcmToken: null }),
+      Rescuer.updateMany({ fcmToken: token, user: { $ne: userId } }, { fcmToken: null }),
+    ]);
+
+    const user = await User.findByIdAndUpdate(userId, { fcmToken: token }, { new: true });
+    if (!user) {
+      return res.status(404).json({ error: 'User not found' });
+    }
+
+    if (user.role === 'rescuer') {
+      await Rescuer.findOneAndUpdate({ user: userId }, { fcmToken: token });
+    }
+
+    return res.status(200).json({
+      success: true,
+      message: 'Device token registered successfully',
+    });
+  } catch (err) {
+    next(err);
+  }
+};
+
+// DELETE /api/v1/auth/device-token (Clear device push token on logout)
+exports.unregisterDeviceToken = async (req, res, next) => {
+  try {
+    const userId = req.user.id;
+
+    if (!isDbConnected()) {
+      updateUser(userId, { fcmToken: null });
+      if (getRescuerByUserId(userId)) {
+        updateRescuer(userId, { fcmToken: null });
+      }
+      return res.status(200).json({
+        success: true,
+        message: 'Device token cleared successfully',
+      });
+    }
+
+    await Promise.all([
+      User.findByIdAndUpdate(userId, { fcmToken: null }),
+      Rescuer.findOneAndUpdate({ user: userId }, { fcmToken: null }),
+    ]);
+
+    return res.status(200).json({
+      success: true,
+      message: 'Device token cleared successfully',
     });
   } catch (err) {
     next(err);

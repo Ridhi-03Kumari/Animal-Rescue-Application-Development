@@ -9,6 +9,7 @@ router.post('/profile', protect, authorize('rescuer'), rescuerController.createO
 router.patch('/availability', protect, authorize('rescuer'), rescuerController.updateAvailability);
 router.patch('/location', protect, authorize('rescuer'), rescuerController.updateLocation);
 router.post('/device-token', protect, authorize('rescuer'), rescuerController.updateDeviceToken);
+router.delete('/device-token', protect, authorize('rescuer'), rescuerController.clearDeviceToken);
 
 // List rescuers (includes phone numbers, so staff only)
 router.get('/', protect, authorize('coordinator', 'admin'), rescuerController.listRescuers);
