@@ -79,18 +79,7 @@ exports.acceptCase = async (req, res, next) => {
       }
     }
 
-    let updatedCase;
-    if (isDbConnected()) {
-      updatedCase = await dispatchService.handleRescuerAccept(caseDoc._id, rescuer._id);
-    } else {
-      updatedCase = updateCase(caseDoc._id, {
-        status: 'accepted',
-        assignedRescuer: rescuer._id,
-        timeline: [{ status: 'accepted', timestamp: new Date(), note: 'Rescuer accepted assignment' }],
-      });
-      updateRescuer(req.user.id, { activeCaseId: caseDoc._id, available: false });
-      updatedCase = populateCase(updatedCase);
-    }
+    const updatedCase = await dispatchService.handleRescuerAccept(caseDoc._id, rescuer._id);
 
     res.json({
       success: true,
@@ -123,16 +112,7 @@ exports.declineCase = async (req, res, next) => {
       });
     }
 
-    let nextDispatch = null;
-    if (isDbConnected()) {
-      nextDispatch = await dispatchService.handleRescuerDecline(caseDoc._id, rescuer._id, reason);
-    } else {
-      updateCase(caseDoc._id, {
-        status: 'reported',
-        assignedRescuer: null,
-        timeline: [{ status: 'declined', timestamp: new Date(), note: reason }],
-      });
-    }
+    const nextDispatch = await dispatchService.handleRescuerDecline(caseDoc._id, rescuer._id, reason);
 
     res.json({
       success: true,

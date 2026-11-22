@@ -1,9 +1,12 @@
+const mongoose = require('mongoose');
 const Case = require('../models/Case');
 const Rescuer = require('../models/Rescuer');
 const Animal = require('../models/Animal');
 const Escalation = require('../models/Escalation');
+const dispatchService = require('../services/dispatchService');
 const notificationService = require('../services/notificationService');
-const { emitCaseEvent } = require('../socket');
+const { emitCaseEvent, emitCoordinatorEvent, emitRescuerEvent } = require('../socket');
+const { sameId } = require('../utils/rescuerLookup');
 const {
   isDbConnected,
   getCase,
@@ -13,6 +16,8 @@ const {
   getAllRescuers,
   getRescuerById,
   updateRescuer,
+  findEscalationsByCaseId,
+  updateEscalation,
   populateCase,
   populateRescuer,
 } = require('../utils/devStore');
@@ -23,7 +28,15 @@ const {
 } = require('../utils/pagination');
 
 const ESCALATION_AFTER_MS = 3 * 60 * 1000;
-const ACTIVE_STATUSES = ['assigned', 'accepted', 'on_the_way', 'reached_location', 'animal_picked_up'];
+const ACTIVE_STATUSES = [
+  'assigned',
+  'accepted',
+  'on_the_way',
+  'reached_location',
+  'animal_picked_up',
+  'at_shelter',
+  'treatment_started',
+];
 
 // In-memory version of the "needs manual intervention" query used when MongoDB is not connected
 function devEscalatedCases() {
@@ -120,14 +133,47 @@ exports.manualAssignCase = async (req, res, next) => {
       return res.status(400).json({ error: 'rescuerId is required for manual assignment' });
     }
 
+    if (isDbConnected()) {
+      if (!mongoose.Types.ObjectId.isValid(caseId)) {
+        return res.status(400).json({ error: 'Invalid case ID' });
+      }
+      if (!mongoose.Types.ObjectId.isValid(rescuerId)) {
+        return res.status(400).json({ error: 'Invalid rescuer ID' });
+      }
+    }
+
+    // Cancel any running in-memory escalation timer for this case
+    if (dispatchService.activeEscalationTimers && dispatchService.activeEscalationTimers.has(String(caseId))) {
+      clearTimeout(dispatchService.activeEscalationTimers.get(String(caseId)));
+      dispatchService.activeEscalationTimers.delete(String(caseId));
+    }
+
     if (!isDbConnected()) {
-      if (!getCase(caseId)) {
+      const existingCase = getCase(caseId);
+      if (!existingCase) {
         return res.status(404).json({ error: 'Case not found' });
       }
+      if (['completed', 'cancelled'].includes(existingCase.status)) {
+        return res.status(409).json({ error: `Cannot assign a case that is already ${existingCase.status}` });
+      }
+
       const devRescuer = getRescuerById(rescuerId);
       if (!devRescuer) {
         return res.status(404).json({ error: 'Rescuer not found' });
       }
+
+      // Free previous rescuer if reassigning
+      if (existingCase.assignedRescuer && !sameId(existingCase.assignedRescuer, devRescuer._id)) {
+        const prev = getRescuerById(existingCase.assignedRescuer);
+        if (prev && sameId(prev.activeCaseId, caseId)) {
+          updateRescuer(prev.user, { activeCaseId: null, available: true });
+        }
+      }
+
+      // Cancel previous pending escalations in DevStore
+      findEscalationsByCaseId(caseId)
+        .filter((e) => ['pending', 'processing'].includes(e.status))
+        .forEach((e) => updateEscalation(e._id, { status: 'cancelled', note: 'Reassigned manually by coordinator' }));
 
       const assigned = updateCase(caseId, {
         assignedRescuer: devRescuer._id,
@@ -145,17 +191,29 @@ exports.manualAssignCase = async (req, res, next) => {
       });
 
       const populatedRescuer = populateRescuer(devRescuer);
-      await notificationService.notifyRescuerNewCase(populatedRescuer, assigned, { totalScore: 'MANUAL' });
+      const populatedCase = populateCase(assigned);
+      await notificationService.notifyRescuerNewCase(populatedRescuer, populatedCase, { totalScore: 'MANUAL' });
       emitCaseEvent(assigned._id, 'case_assigned', {
-        case: assigned,
+        status: 'assigned',
+        case: populatedCase,
         rescuer: populatedRescuer,
+        assignedByCoordinator: true,
+      });
+      emitRescuerEvent(devRescuer._id, 'case_assigned', {
+        caseId: String(assigned._id),
+        case: populatedCase,
+        assignedByCoordinator: true,
+      });
+      emitCoordinatorEvent('case_assigned', {
+        caseId: String(assigned._id),
+        case: populatedCase,
         assignedByCoordinator: true,
       });
 
       return res.json({
         success: true,
         message: `Case manually assigned to ${devRescuer.organizationName || 'rescuer'}`,
-        case: populateCase(assigned),
+        case: populatedCase,
       });
     }
 
@@ -163,11 +221,28 @@ exports.manualAssignCase = async (req, res, next) => {
     if (!caseDoc) {
       return res.status(404).json({ error: 'Case not found' });
     }
+    if (['completed', 'cancelled'].includes(caseDoc.status)) {
+      return res.status(409).json({ error: `Cannot assign a case that is already ${caseDoc.status}` });
+    }
 
     const rescuer = await Rescuer.findById(rescuerId).populate('user', 'name phone');
     if (!rescuer) {
       return res.status(404).json({ error: 'Rescuer not found' });
     }
+
+    // Free previous rescuer if reassigning from a different rescuer
+    if (caseDoc.assignedRescuer && !sameId(caseDoc.assignedRescuer, rescuer._id)) {
+      await Rescuer.findOneAndUpdate(
+        { _id: caseDoc.assignedRescuer, activeCaseId: caseDoc._id },
+        { activeCaseId: null, available: true }
+      );
+    }
+
+    // Cancel stale pending/processing escalations before manual intervention
+    await Escalation.updateMany(
+      { caseId: caseDoc._id, status: { $in: ['pending', 'processing'] } },
+      { $set: { status: 'cancelled', note: 'Reassigned manually by coordinator' } }
+    );
 
     caseDoc.assignedRescuer = rescuer._id;
     caseDoc.status = 'assigned';
@@ -189,20 +264,39 @@ exports.manualAssignCase = async (req, res, next) => {
       note: note || 'Assigned directly by coordinator',
     });
 
+    const populatedCase = await Case.findById(caseDoc._id)
+      .populate('citizen', 'name phone')
+      .populate({
+        path: 'assignedRescuer',
+        populate: { path: 'user', select: 'name phone' },
+      })
+      .lean();
+
     // Notify rescuer
-    await notificationService.notifyRescuerNewCase(rescuer, caseDoc, { totalScore: 'MANUAL' });
+    await notificationService.notifyRescuerNewCase(rescuer, populatedCase, { totalScore: 'MANUAL' });
 
     // Emit live update
     emitCaseEvent(caseDoc._id, 'case_assigned', {
-      case: caseDoc,
+      status: 'assigned',
+      case: populatedCase,
       rescuer,
+      assignedByCoordinator: true,
+    });
+    emitRescuerEvent(rescuer._id, 'case_assigned', {
+      caseId: String(caseDoc._id),
+      case: populatedCase,
+      assignedByCoordinator: true,
+    });
+    emitCoordinatorEvent('case_assigned', {
+      caseId: String(caseDoc._id),
+      case: populatedCase,
       assignedByCoordinator: true,
     });
 
     res.json({
       success: true,
       message: `Case manually assigned to ${rescuer.organizationName || 'rescuer'}`,
-      case: caseDoc,
+      case: populatedCase,
     });
   } catch (err) {
     next(err);
@@ -286,7 +380,7 @@ exports.getSystemStats = async (req, res, next) => {
 
     const totalCases = await Case.countDocuments();
     const activeRescues = await Case.countDocuments({
-      status: { $in: ['assigned', 'accepted', 'on_the_way', 'reached_location', 'animal_picked_up'] },
+      status: { $in: ACTIVE_STATUSES },
     });
     const completedRescues = await Case.countDocuments({ status: 'completed' });
     const escalatedCases = await Case.countDocuments({

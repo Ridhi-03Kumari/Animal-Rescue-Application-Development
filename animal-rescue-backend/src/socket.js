@@ -1,8 +1,10 @@
+const mongoose = require('mongoose');
 const { Server } = require('socket.io');
 const jwt = require('jsonwebtoken');
 const Case = require('./models/Case');
 const Rescuer = require('./models/Rescuer');
 const { JWT_SECRET } = require('./config/jwt');
+const { corsOptions } = require('./config/cors');
 const { findRescuerForUser, sameId } = require('./utils/rescuerLookup');
 const { isDbConnected, getCase, updateRescuer } = require('./utils/devStore');
 
@@ -10,9 +12,11 @@ let io = null;
 
 async function loadCase(caseId) {
   if (!caseId) return null;
-  return isDbConnected()
-    ? await Case.findById(caseId).select('assignedRescuer citizen status').lean()
-    : getCase(caseId);
+  if (isDbConnected()) {
+    if (!mongoose.Types.ObjectId.isValid(caseId)) return null;
+    return await Case.findById(caseId).select('assignedRescuer citizen status').lean();
+  }
+  return getCase(caseId);
 }
 
 /**
@@ -20,10 +24,7 @@ async function loadCase(caseId) {
  */
 function initSocket(httpServer) {
   io = new Server(httpServer, {
-    cors: {
-      origin: '*',
-      methods: ['GET', 'POST', 'PATCH'],
-    },
+    cors: corsOptions,
   });
 
   // ---------------------------------------------------------------------------
@@ -37,23 +38,35 @@ function initSocket(httpServer) {
         socket.handshake.auth?.token ||
         bearerToken ||
         socket.handshake.query?.token;
+      const trackingToken = socket.handshake.auth?.trackingToken || socket.handshake.query?.trackingToken;
 
-      if (!token) {
-        const err = new Error('Authentication required: No token provided');
-        err.data = { code: 'UNAUTHORIZED' };
-        return next(err);
+      if (token) {
+        const decoded = jwt.verify(token, JWT_SECRET);
+        if (decoded.type === 'guest_case_tracking') {
+          socket.user = { id: null, role: 'guest_tracker', caseId: decoded.caseId };
+          return next();
+        }
+        socket.user = decoded;
+
+        // Look up rescuer profile if user is a rescuer
+        if (decoded.role === 'rescuer') {
+          const rescuer = await findRescuerForUser(decoded.id);
+          socket.rescuer = rescuer;
+        }
+        return next();
       }
 
-      const decoded = jwt.verify(token, JWT_SECRET);
-      socket.user = decoded;
-
-      // Look up rescuer profile if user is a rescuer
-      if (decoded.role === 'rescuer') {
-        const rescuer = await findRescuerForUser(decoded.id);
-        socket.rescuer = rescuer;
+      if (trackingToken) {
+        const decodedTracking = jwt.verify(trackingToken, JWT_SECRET);
+        if (decodedTracking.type === 'guest_case_tracking' && decodedTracking.caseId) {
+          socket.user = { id: null, role: 'guest_tracker', caseId: String(decodedTracking.caseId) };
+          return next();
+        }
       }
 
-      next();
+      const err = new Error('Authentication required: No token provided');
+      err.data = { code: 'UNAUTHORIZED' };
+      return next(err);
     } catch (authErr) {
       const err = new Error('Authentication failed: Invalid or expired token');
       err.data = { code: 'INVALID_TOKEN' };
@@ -66,13 +79,20 @@ function initSocket(httpServer) {
   // ---------------------------------------------------------------------------
   io.on('connection', (socket) => {
     const userRole = socket.user?.role || 'unknown';
-    const userId = socket.user?.id || 'unknown';
+    const userId = socket.user?.id || 'guest';
     console.log(`[SOCKET] Authenticated client connected: ${socket.id} (user: ${userId}, role: ${userRole})`);
+
+    // Subscribe staff and rescuers to role-level rooms for real-time dispatch & escalation alerts
+    if (['coordinator', 'admin'].includes(userRole)) {
+      socket.join('coordinators');
+    } else if (userRole === 'rescuer' && socket.rescuer?._id) {
+      socket.join(`rescuer_${socket.rescuer._id}`);
+    }
 
     // Handler for joining a private case room
     const handleJoinCase = async (data, callback) => {
       try {
-        const caseId = data?.caseId;
+        const caseId = typeof data === 'string' ? data : data?.caseId;
         if (!caseId) {
           const errMsg = 'caseId is required to join a case room';
           socket.emit('case_error', { error: errMsg });
@@ -94,6 +114,10 @@ function initSocket(httpServer) {
 
         if (['coordinator', 'admin'].includes(role)) {
           isAuthorized = true;
+        } else if (role === 'guest_tracker') {
+          if (String(socket.user.caseId) === String(caseId)) {
+            isAuthorized = true;
+          }
         } else if (role === 'citizen') {
           // Citizen can only join cases they submitted
           if (sameId(caseDoc.citizen, socket.user?.id)) {
@@ -134,7 +158,7 @@ function initSocket(httpServer) {
     // Handler for leaving a case room
     const handleLeaveCase = (data, callback) => {
       try {
-        const caseId = data?.caseId;
+        const caseId = typeof data === 'string' ? data : data?.caseId;
         if (!caseId) return;
         const room = `case_${caseId}`;
         socket.leave(room);
@@ -288,8 +312,34 @@ function emitCaseEvent(caseId, event, payload) {
   }
 }
 
+/**
+ * Emit an event to all coordinators/admins connected to the control room
+ */
+function emitCoordinatorEvent(event, payload = {}) {
+  if (io) {
+    io.to('coordinators').emit(event, {
+      ...payload,
+      serverTimestamp: new Date().toISOString(),
+    });
+  }
+}
+
+/**
+ * Emit a real-time dispatch event directly to a specific rescuer
+ */
+function emitRescuerEvent(rescuerId, event, payload = {}) {
+  if (io && rescuerId) {
+    io.to(`rescuer_${rescuerId}`).emit(event, {
+      ...payload,
+      serverTimestamp: new Date().toISOString(),
+    });
+  }
+}
+
 module.exports = {
   initSocket,
   getIO,
   emitCaseEvent,
+  emitCoordinatorEvent,
+  emitRescuerEvent,
 };

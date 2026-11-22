@@ -6,7 +6,7 @@ const Escalation = require('../models/Escalation');
 const dispatchService = require('../services/dispatchService');
 const notificationService = require('../services/notificationService');
 const { generateQrCode } = require('./animalController');
-const { emitCaseEvent } = require('../socket');
+const { emitCaseEvent, emitCoordinatorEvent } = require('../socket');
 const {
   parsePaginationParams,
   buildPaginationMetadata,
@@ -72,6 +72,25 @@ exports.getCaseById = async (req, res, next) => {
       return res.status(404).json({ error: 'Case not found' });
     }
 
+    // Strict data isolation: protect private citizen reports and assigned cases
+    if (!req.user) {
+      // Guests can only view cases submitted anonymously as guests (citizen === null)
+      if (caseDoc.citizen) {
+        return res.status(401).json({ error: 'Authentication required to view this private case' });
+      }
+    } else if (req.user.role === 'citizen') {
+      if (!caseDoc.citizen || !sameId(caseDoc.citizen, req.user.id)) {
+        return res.status(403).json({ error: 'You are not authorized to view another citizen\'s case' });
+      }
+    } else if (req.user.role === 'rescuer') {
+      const rescuer = await findRescuerForUser(req.user.id);
+      const isAssignedToMe = rescuer && caseDoc.assignedRescuer && sameId(caseDoc.assignedRescuer, rescuer._id);
+      const isUnassignedOpen = ['reported', 'assigned'].includes(caseDoc.status) && !caseDoc.assignedRescuer;
+      if (!isAssignedToMe && !isUnassignedOpen) {
+        return res.status(403).json({ error: 'You are not authorized to view this rescue case' });
+      }
+    }
+
     res.json({ success: true, case: caseDoc });
   } catch (err) {
     next(err);
@@ -108,7 +127,7 @@ exports.getMyReports = async (req, res, next) => {
         .lean();
     } else {
       const allCitizenCases = getAllCases()
-        .filter((c) => c.citizen === req.user.id)
+        .filter((c) => sameId(c.citizen, req.user.id))
         .map(populateCase);
       const paginated = paginateArray(allCitizenCases, page, limit);
       cases = paginated.items;
@@ -150,9 +169,14 @@ exports.getAllCases = async (req, res, next) => {
     let cases = [];
     let pagination = null;
 
+    const statusList = typeof status === 'string' && status.trim()
+      ? status.split(',').map((s) => s.trim()).filter(Boolean)
+      : [];
+
     if (isDbConnected()) {
       const filter = {};
-      if (status) filter.status = status;
+      if (statusList.length === 1) filter.status = statusList[0];
+      else if (statusList.length > 1) filter.status = { $in: statusList };
       if (animalType) filter.animalType = animalType.toLowerCase();
       if (onlyCitizen) filter.citizen = onlyCitizen;
       if (onlyRescuerId) filter.assignedRescuer = onlyRescuerId;
@@ -171,11 +195,14 @@ exports.getAllCases = async (req, res, next) => {
         })
         .lean();
     } else {
-      let filtered = getAllCases({ status });
+      let filtered = getAllCases();
+      if (statusList.length > 0) {
+        filtered = filtered.filter((c) => statusList.includes(c.status));
+      }
       if (animalType) {
         filtered = filtered.filter((c) => (c.animalType || '').toLowerCase() === animalType.toLowerCase());
       }
-      if (onlyCitizen) filtered = filtered.filter((c) => c.citizen === onlyCitizen);
+      if (onlyCitizen) filtered = filtered.filter((c) => sameId(c.citizen, onlyCitizen));
       if (onlyRescuerId) filtered = filtered.filter((c) => sameId(c.assignedRescuer, onlyRescuerId));
       filtered = filtered.map(populateCase);
 
@@ -397,6 +424,11 @@ exports.updateCaseStatus = async (req, res, next) => {
       note: note || `Status changed to ${status}`,
       case: caseDoc,
       animal: generatedAnimal,
+    });
+    emitCoordinatorEvent('case_status', {
+      caseId: String(caseDoc._id),
+      status,
+      case: caseDoc,
     });
 
     // Send citizen notification

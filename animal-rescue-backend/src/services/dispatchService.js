@@ -3,15 +3,20 @@ const Case = require('../models/Case');
 const Rescuer = require('../models/Rescuer');
 const Escalation = require('../models/Escalation');
 const notificationService = require('./notificationService');
+const { emitCaseEvent, emitCoordinatorEvent, emitRescuerEvent } = require('../socket');
+const { sameId } = require('../utils/rescuerLookup');
 const {
   isDbConnected,
   getCase,
   updateCase,
   getAllRescuers,
+  getRescuerById,
   updateRescuer,
   saveEscalation,
   findEscalationsByCaseId,
   updateEscalation,
+  populateCase,
+  populateRescuer,
 } = require('../utils/devStore');
 
 // In-memory escalation timers (for active alerts)
@@ -145,6 +150,8 @@ async function dispatchCase(caseId, attemptNumber = 1) {
         caseDoc,
         `All ${MAX_DISPATCH_ATTEMPTS} responder attempts exhausted.`
       );
+      emitCaseEvent(caseDoc._id, 'case_escalated', { status: caseDoc.status, note });
+      emitCoordinatorEvent('case_escalated', { caseId: String(caseDoc._id), note });
       return null;
     }
 
@@ -162,25 +169,34 @@ async function dispatchCase(caseId, attemptNumber = 1) {
         .filter(Boolean);
     }
 
-    // Fetch all eligible rescuers
+    // Fetch all eligible verified rescuers (available, no active rescue, not rejected)
     let allRescuers = [];
     if (isDbConnected()) {
       allRescuers = await Rescuer.find({
         _id: { $nin: contactedRescuerIds },
         available: true,
         activeCaseId: null,
+        verificationStatus: { $ne: 'rejected' },
+        isVerified: { $ne: false },
       }).populate('user', 'name phone');
     } else {
       allRescuers = getAllRescuers().filter(
-        (r) => !contactedRescuerIds.includes(String(r._id)) && r.available && !r.activeCaseId
+        (r) =>
+          !contactedRescuerIds.includes(String(r._id)) &&
+          r.available &&
+          !r.activeCaseId &&
+          r.verificationStatus !== 'rejected' &&
+          r.isVerified !== false
       );
     }
 
-    // Rank candidates
-    const ranked = rankRescuers(allRescuers, caseDoc.location, caseDoc.animalType);
+    // Rank candidates and enforce MAX_RADIUS_KM geographic range
+    const ranked = rankRescuers(allRescuers, caseDoc.location, caseDoc.animalType).filter(
+      (candidate) => Number.isFinite(candidate.distance) && candidate.distance <= MAX_RADIUS_KM
+    );
 
     if (ranked.length === 0) {
-      const note = `No available rescuers found in range. Escalated to Emergency Coordinator.`;
+      const note = `No available rescuers found within ${MAX_RADIUS_KM}km range. Escalated to Emergency Coordinator.`;
       if (isDbConnected()) {
         caseDoc.timeline.push({
           status: 'escalated_to_coordinator',
@@ -215,6 +231,8 @@ async function dispatchCase(caseId, attemptNumber = 1) {
         caseDoc,
         'No available rescuers found for this animal type and location.'
       );
+      emitCaseEvent(caseDoc._id, 'case_escalated', { status: caseDoc.status, note });
+      emitCoordinatorEvent('case_escalated', { caseId: String(caseDoc._id), note });
       return null;
     }
 
@@ -223,17 +241,33 @@ async function dispatchCase(caseId, attemptNumber = 1) {
     const assignNote = `Attempt #${attemptNumber}: Assigned to ${selectedRescuer.organizationName || 'Rescuer'} (Score: ${best.totalScore}, Distance: ${best.distance}km)`;
     const expiresAt = new Date(Date.now() + ESCALATION_TIMEOUT_MS);
 
-    // Update case & log escalation attempt
+    // Update case atomically & log escalation attempt
     let escalationLog;
+    let updatedCaseDoc = null;
     if (isDbConnected()) {
-      caseDoc.assignedRescuer = selectedRescuer._id;
-      caseDoc.status = 'assigned';
-      caseDoc.timeline.push({
-        status: 'assigned',
-        timestamp: new Date(),
-        note: assignNote,
-      });
-      await caseDoc.save();
+      updatedCaseDoc = await Case.findOneAndUpdate(
+        { _id: caseDoc._id, status: { $in: ['reported', 'assigned'] } },
+        {
+          $set: { assignedRescuer: selectedRescuer._id, status: 'assigned' },
+          $push: {
+            timeline: {
+              status: 'assigned',
+              timestamp: new Date(),
+              note: assignNote,
+            },
+          },
+        },
+        { new: true }
+      )
+        .populate('citizen', 'name phone')
+        .populate({
+          path: 'assignedRescuer',
+          populate: { path: 'user', select: 'name phone' },
+        });
+
+      if (!updatedCaseDoc) {
+        return null; // Case was concurrently accepted, completed, or cancelled
+      }
 
       escalationLog = await Escalation.create({
         caseId: caseDoc._id,
@@ -244,11 +278,12 @@ async function dispatchCase(caseId, attemptNumber = 1) {
         status: 'pending',
       });
     } else {
-      updateCase(caseDoc._id, {
+      updatedCaseDoc = updateCase(caseDoc._id, {
         assignedRescuer: selectedRescuer._id,
         status: 'assigned',
         timeline: [{ status: 'assigned', timestamp: new Date(), note: assignNote }],
       });
+      updatedCaseDoc = populateCase(updatedCaseDoc);
       escalationLog = saveEscalation({
         caseId: caseDoc._id,
         attemptNumber,
@@ -259,8 +294,26 @@ async function dispatchCase(caseId, attemptNumber = 1) {
       });
     }
 
-    // Notify rescuer
-    await notificationService.notifyRescuerNewCase(selectedRescuer, caseDoc, best);
+    // Notify rescuer & broadcast live Socket.IO dispatch updates
+    await notificationService.notifyRescuerNewCase(selectedRescuer, updatedCaseDoc, best);
+    const rescuerForClient = isDbConnected() ? updatedCaseDoc.assignedRescuer : populateRescuer(selectedRescuer);
+    emitCaseEvent(caseDoc._id, 'case_assigned', {
+      status: 'assigned',
+      case: updatedCaseDoc,
+      rescuer: rescuerForClient,
+      attemptNumber,
+    });
+    emitRescuerEvent(selectedRescuer._id, 'case_assigned', {
+      caseId: String(caseDoc._id),
+      case: updatedCaseDoc,
+      score: best.totalScore,
+      distanceKm: best.distance,
+    });
+    emitCoordinatorEvent('case_assigned', {
+      caseId: String(caseDoc._id),
+      case: updatedCaseDoc,
+      rescuerId: String(selectedRescuer._id),
+    });
 
     // Clear existing in-memory timer if any
     if (activeEscalationTimers.has(caseDoc._id.toString())) {
@@ -322,27 +375,89 @@ async function handleRescuerAccept(caseId, rescuerId) {
   }
 
   if (isDbConnected()) {
-    const caseDoc = await Case.findById(caseId);
-    if (!caseDoc) {
-      throw new Error('Case not found');
+    // 1. Atomically reserve rescuer's single active-rescue slot
+    const claimedRescuer = await Rescuer.findOneAndUpdate(
+      { _id: rescuerId, $or: [{ activeCaseId: null }, { activeCaseId: caseId }] },
+      { $set: { activeCaseId: caseId, available: false } },
+      { new: true }
+    );
+
+    if (!claimedRescuer) {
+      const err = new Error('Finish your current rescue before accepting another one');
+      err.statusCode = 409;
+      throw err;
     }
 
-    caseDoc.status = 'accepted';
-    caseDoc.assignedRescuer = rescuerId;
-    caseDoc.timeline.push({
+    // 2. Atomically claim the case so two concurrent rescuers cannot both accept the same case
+    const acceptEntry = {
       status: 'accepted',
       timestamp: new Date(),
       note: 'Rescuer accepted the rescue assignment',
-    });
-    await caseDoc.save();
+    };
+    const caseDoc = await Case.findOneAndUpdate(
+      {
+        _id: caseId,
+        status: { $in: ['reported', 'assigned'] },
+        $or: [{ assignedRescuer: null }, { assignedRescuer: rescuerId }],
+      },
+      {
+        $set: { status: 'accepted', assignedRescuer: rescuerId },
+        $push: { timeline: acceptEntry },
+      },
+      { new: true }
+    )
+      .populate('citizen', 'name phone')
+      .populate({
+        path: 'assignedRescuer',
+        populate: { path: 'user', select: 'name phone' },
+      });
 
-    // Mark rescuer busy
-    await Rescuer.findByIdAndUpdate(rescuerId, {
-      activeCaseId: caseDoc._id,
-      available: false,
-    });
+    if (!caseDoc) {
+      // Check if we already accepted it earlier (idempotent retry)
+      const current = await Case.findById(caseId)
+        .populate('citizen', 'name phone')
+        .populate({
+          path: 'assignedRescuer',
+          populate: { path: 'user', select: 'name phone' },
+        });
 
-    // Update escalation log atomically
+      if (!current) {
+        await Rescuer.findOneAndUpdate(
+          { _id: rescuerId, activeCaseId: caseId },
+          { $set: { activeCaseId: null, available: true } }
+        );
+        const err = new Error('Case not found');
+        err.statusCode = 404;
+        throw err;
+      }
+
+      if (
+        sameId(current.assignedRescuer, rescuerId) &&
+        !['completed', 'cancelled', 'reported', 'assigned'].includes(current.status)
+      ) {
+        return current;
+      }
+
+      // Case was claimed by someone else or closed concurrently; release our rescuer lock
+      await Rescuer.findOneAndUpdate(
+        { _id: rescuerId, activeCaseId: caseId },
+        { $set: { activeCaseId: null, available: true } }
+      );
+      const conflictErr = new Error(
+        ['completed', 'cancelled'].includes(current.status)
+          ? `This case is already ${current.status}`
+          : 'This case was just accepted by another rescuer'
+      );
+      conflictErr.statusCode = 409;
+      throw conflictErr;
+    }
+
+    // Cancel any stale pending escalations for other rescuers & mark this rescuer's attempt accepted
+    await Escalation.updateMany(
+      { caseId, rescuerId: { $ne: rescuerId }, status: { $in: ['pending', 'processing'] } },
+      { $set: { status: 'cancelled', note: 'Case accepted by responder' } }
+    );
+
     const alerted = await Escalation.findOne({
       caseId,
       rescuerId,
@@ -363,21 +478,49 @@ async function handleRescuerAccept(caseId, rescuerId) {
       }
     );
 
-    // Notify citizen
+    // Emit live Socket.IO updates + citizen notification
+    emitCaseEvent(caseDoc._id, 'case_status', {
+      status: 'accepted',
+      note: 'Rescuer accepted the rescue assignment',
+      case: caseDoc,
+    });
+    emitCoordinatorEvent('case_status', {
+      caseId: String(caseDoc._id),
+      status: 'accepted',
+      case: caseDoc,
+    });
     await notificationService.notifyCitizenStatusUpdate(caseDoc, 'Rescuer has accepted your request!');
     return caseDoc;
   } else {
     const caseDoc = getCase(caseId);
     if (!caseDoc) {
-      throw new Error('Case not found');
+      const err = new Error('Case not found');
+      err.statusCode = 404;
+      throw err;
     }
+
+    if (
+      sameId(caseDoc.assignedRescuer, rescuerId) &&
+      !['completed', 'cancelled', 'reported', 'assigned'].includes(caseDoc.status)
+    ) {
+      return populateCase(caseDoc);
+    }
+
+    if (!['reported', 'assigned'].includes(caseDoc.status)) {
+      const err = new Error('This case was already taken by another rescuer');
+      err.statusCode = 409;
+      throw err;
+    }
+
+    const rescuerDoc = getRescuerById(rescuerId);
+    const rescuerUserKey = rescuerDoc ? rescuerDoc.user : rescuerId;
 
     const updated = updateCase(caseId, {
       status: 'accepted',
       assignedRescuer: rescuerId,
       timeline: [{ status: 'accepted', timestamp: new Date(), note: 'Rescuer accepted assignment' }],
     });
-    updateRescuer(rescuerId, { activeCaseId: caseId, available: false });
+    updateRescuer(rescuerUserKey, { activeCaseId: caseId, available: false });
 
     const pending = findEscalationsByCaseId(caseId).find(
       (e) => String(e.rescuerId) === String(rescuerId) && ['pending', 'processing'].includes(e.status)
@@ -393,8 +536,19 @@ async function handleRescuerAccept(caseId, rescuerId) {
       });
     }
 
-    await notificationService.notifyCitizenStatusUpdate(updated, 'Rescuer has accepted your request!');
-    return updated;
+    const populated = populateCase(updated);
+    emitCaseEvent(caseId, 'case_status', {
+      status: 'accepted',
+      note: 'Rescuer accepted the rescue assignment',
+      case: populated,
+    });
+    emitCoordinatorEvent('case_status', {
+      caseId: String(caseId),
+      status: 'accepted',
+      case: populated,
+    });
+    await notificationService.notifyCitizenStatusUpdate(populated, 'Rescuer has accepted your request!');
+    return populated;
   }
 }
 

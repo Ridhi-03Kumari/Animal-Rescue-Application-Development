@@ -8,12 +8,14 @@
  */
 
 // The model name comes from .env (GEMINI_MODEL) so it can be changed without touching code when Google retires a model.
-const GEMINI_MODEL = process.env.GEMINI_MODEL || 'gemini-3.1-flash-lite';
-const GEMINI_API_URL = `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent`;
-const TIMEOUT_MS = 5000;
+const DEFAULT_GEMINI_MODEL = 'gemini-3.1-flash-lite';
+const TIMEOUT_MS = 6500;
+const OVERALL_DEADLINE_MS = 14000;
+const RETRY_DELAY_MS = process.env.NODE_ENV === 'test' ? 0 : 400;
+const RETRYABLE_STATUSES = [429, 500, 502, 503, 504];
 
 /**
- * Heuristic rule-based fallback when Gemini API is unavailable or times out (>5s)
+ * Heuristic rule-based fallback when Gemini API is unavailable or times out
  */
 function getRuleBasedFallback(animalType, description) {
   const text = (description || '').toLowerCase();
@@ -61,12 +63,72 @@ function getRuleBasedFallback(animalType, description) {
     urgency,
     guidance: guidanceMap[urgency],
     isFallback: true,
+    source: 'fallback',
     manualOverrideAllowed: true,
   };
 }
 
+async function requestTriageOnce({ apiKey, model, payload }) {
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), TIMEOUT_MS);
+  const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`;
+
+  try {
+    const response = await fetch(apiUrl, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'x-goog-api-key': apiKey,
+      },
+      signal: controller.signal,
+      body: JSON.stringify(payload),
+    });
+
+    if (!response.ok) {
+      console.warn(`[GEMINI API] Request failed with status ${response.status}.`);
+      return {
+        ok: false,
+        retryable: RETRYABLE_STATUSES.includes(response.status),
+      };
+    }
+
+    const data = await response.json();
+    const rawText = data?.candidates?.[0]?.content?.parts?.[0]?.text;
+    if (!rawText) {
+      return { ok: false, retryable: false };
+    }
+
+    const cleanJson = rawText.replace(/```json/g, '').replace(/```/g, '').trim();
+    const parsed = JSON.parse(cleanJson);
+    const validUrgencies = ['LOW', 'MEDIUM', 'HIGH'];
+    const urgency = validUrgencies.includes(String(parsed.urgency || '').toUpperCase())
+      ? String(parsed.urgency).toUpperCase()
+      : 'MEDIUM';
+
+    return {
+      ok: true,
+      result: {
+        urgency,
+        guidance: parsed.guidance || 'Keep the animal in a safe location while waiting for rescue support.',
+        isFallback: false,
+        source: 'gemini',
+        manualOverrideAllowed: true,
+      },
+    };
+  } catch (err) {
+    if (err.name === 'AbortError') {
+      console.warn(`[GEMINI API] Request timed out (>${TIMEOUT_MS}ms).`);
+      return { ok: false, retryable: true };
+    }
+    console.warn('[GEMINI API] Error during triage:', err.message);
+    return { ok: false, retryable: err instanceof TypeError };
+  } finally {
+    clearTimeout(timeoutId);
+  }
+}
+
 /**
- * Assess urgency and safety guidance using Gemini API with 5-second timeout
+ * Assess urgency and safety guidance using Gemini API with retry and safe rule-based fallback
  */
 async function assessUrgency({ animalType = 'animal', description = '', photoUrl = '' }) {
   const apiKey = process.env.GEMINI_API_KEY;
@@ -94,66 +156,50 @@ ${photoUrl ? `Photo URL: ${photoUrl}` : ''}
 
 Assess urgency and provide short safe guidance.`;
 
-  const controller = new AbortController();
-  const timeoutId = setTimeout(() => controller.abort(), TIMEOUT_MS);
+  const model = process.env.GEMINI_MODEL || DEFAULT_GEMINI_MODEL;
+  const payload = {
+    contents: [
+      {
+        role: 'user',
+        parts: [{ text: `${systemInstruction}\n\n${userPrompt}` }],
+      },
+    ],
+    generationConfig: {
+      temperature: 0.2,
+      maxOutputTokens: 300,
+      responseMimeType: 'application/json',
+    },
+  };
+
+  let deadlineTimer;
+  const deadlinePromise = new Promise((resolve) => {
+    deadlineTimer = setTimeout(
+      () => resolve({ ok: false, timedOut: true }),
+      OVERALL_DEADLINE_MS
+    );
+  });
 
   try {
-    const response = await fetch(`${GEMINI_API_URL}?key=${apiKey}`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      signal: controller.signal,
-      body: JSON.stringify({
-        contents: [
-          {
-            role: 'user',
-            parts: [{ text: `${systemInstruction}\n\n${userPrompt}` }],
-          },
-        ],
-        generationConfig: {
-          temperature: 0.2,
-          maxOutputTokens: 200,
-          responseMimeType: 'application/json',
-        },
-      }),
-    });
+    const attempt = await Promise.race([
+      (async () => {
+        let res = await requestTriageOnce({ apiKey, model, payload });
+        if (!res.ok && res.retryable) {
+          if (RETRY_DELAY_MS > 0) {
+            await new Promise((r) => setTimeout(r, RETRY_DELAY_MS));
+          }
+          res = await requestTriageOnce({ apiKey, model, payload });
+        }
+        return res;
+      })(),
+      deadlinePromise,
+    ]);
 
-    clearTimeout(timeoutId);
-
-    if (!response.ok) {
-      console.warn(`[GEMINI API] Request failed with status ${response.status}. Using fallback.`);
-      return getRuleBasedFallback(animalType, description);
-    }
-
-    const data = await response.json();
-    const rawText = data?.candidates?.[0]?.content?.parts?.[0]?.text;
-
-    if (!rawText) {
-      return getRuleBasedFallback(animalType, description);
-    }
-
-    // Parse JSON output
-    const cleanJson = rawText.replace(/```json/g, '').replace(/```/g, '').trim();
-    const parsed = JSON.parse(cleanJson);
-
-    const validUrgencies = ['LOW', 'MEDIUM', 'HIGH'];
-    const urgency = validUrgencies.includes((parsed.urgency || '').toUpperCase())
-      ? parsed.urgency.toUpperCase()
-      : 'MEDIUM';
-
-    return {
-      urgency,
-      guidance: parsed.guidance || 'Keep the animal in a safe location while waiting for rescue support.',
-      isFallback: false,
-      manualOverrideAllowed: true,
-    };
-  } catch (err) {
-    clearTimeout(timeoutId);
-    if (err.name === 'AbortError') {
-      console.warn(`[GEMINI API] Request timed out (>5000ms). Using MEDIUM fallback.`);
-    } else {
-      console.warn(`[GEMINI API] Error during triage:`, err.message);
+    if (attempt.ok) {
+      return attempt.result;
     }
     return getRuleBasedFallback(animalType, description);
+  } finally {
+    clearTimeout(deadlineTimer);
   }
 }
 
