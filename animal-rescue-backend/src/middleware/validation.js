@@ -120,6 +120,11 @@ const reportValidation = [
     .trim()
     .isLength({ max: 100 })
     .withMessage('clientRequestId cannot exceed 100 characters'),
+  body('photoVerificationToken')
+    .optional()
+    .isString()
+    .isLength({ max: 2000 })
+    .withMessage('photoVerificationToken is invalid'),
   body('urgency')
     .optional()
     .toUpperCase()

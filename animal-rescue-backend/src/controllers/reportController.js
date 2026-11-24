@@ -1,10 +1,26 @@
+const jwt = require('jsonwebtoken');
 const Case = require('../models/Case');
 const dispatchService = require('../services/dispatchService');
 const { assessUrgency } = require('../services/aiTriageService');
-const { emitCaseEvent } = require('../socket');
+const { emitCaseEvent, emitCoordinatorEvent } = require('../socket');
 const { calculateDistance } = require('../utils/distance');
 const { isDbConnected, saveCase, getAllCases, findCaseByClientRequestId } = require('../utils/devStore');
-const { isCheckedPhotoUrl } = require('../utils/checkedPhoto');
+const {
+  isSafeStorageUrlShape,
+  verifyUploadedPhotoProvenance,
+  markPhotoConsumed,
+  buildCasePhotoVerification,
+} = require('../utils/checkedPhoto');
+const { JWT_SECRET } = require('../config/jwt');
+
+function issueGuestTrackingToken(caseDoc) {
+  if (!caseDoc || caseDoc.citizen) return undefined;
+  return jwt.sign(
+    { type: 'guest_case_tracking', caseId: String(caseDoc._id) },
+    JWT_SECRET,
+    { expiresIn: '7d' }
+  );
+}
 
 // A report that arrives without a form key (an older app build still open on a phone) cannot be matched by
 // key, so it counts as a repeat when the same person sent the same animal, text and place within this window.
@@ -81,12 +97,13 @@ async function findRecentDuplicate({ citizenId, reporterPhone, animalType, descr
   );
 }
 
-function duplicateReply(res, existing) {
+function duplicateReply(res, existing, isGuest = false) {
   return res.status(200).json({
     success: true,
     duplicate: true,
     message: 'This report was already received',
     case: existing,
+    ...(isGuest ? { trackingToken: issueGuestTrackingToken(existing) } : {}),
     guidance: existing.guidance || '',
     dispatch: { message: 'Responders notified.' },
   });
@@ -99,6 +116,7 @@ exports.createReport = async (req, res, next) => {
       animalType,
       description,
       photoUrl,
+      photoVerificationToken,
       latitude,
       longitude,
       address,
@@ -113,9 +131,18 @@ exports.createReport = async (req, res, next) => {
       });
     }
 
-    // A report may only carry a photo that went through the animal-photo check (see routes/upload.js). This stops
-    // someone from skipping the app and attaching any picture or link directly.
-    if (photoUrl && !isCheckedPhotoUrl(photoUrl, { host: req.get ? req.get('host') : undefined })) {
+    if (photoUrl !== undefined && photoUrl !== null && photoUrl !== '' && typeof photoUrl !== 'string') {
+      return res.status(400).json({
+        error: 'Invalid image. Please add a verified photo of the animal with the app and try again.',
+        code: 'INVALID_IMAGE',
+      });
+    }
+
+    const cleanPhotoUrl = typeof photoUrl === 'string' ? photoUrl.trim() : '';
+    const requestHost = req.get ? req.get('host') : undefined;
+
+    // A report may only carry a verified photo created by routes/upload.js. Reject arbitrary URLs immediately.
+    if (cleanPhotoUrl && !isSafeStorageUrlShape(cleanPhotoUrl, { host: requestHost })) {
       return res.status(400).json({
         error: 'Invalid image. Please add a photo of the animal with the app and try again.',
         code: 'INVALID_IMAGE',
@@ -147,19 +174,54 @@ exports.createReport = async (req, res, next) => {
             latitude: parseFloat(latitude),
             longitude: parseFloat(longitude),
           });
-      if (existing) return duplicateReply(res, existing);
+      if (existing) return duplicateReply(res, existing, !citizenId);
 
-      // AI Urgency Triage Assessment with 5s timeout & fallback
+      // Authoritative backend provenance + replay check (never trusts client flags or forged Cloudinary URLs)
+      let photoProvenance = null;
+      if (cleanPhotoUrl) {
+        photoProvenance = await verifyUploadedPhotoProvenance({
+          photoUrl: cleanPhotoUrl,
+          photoVerificationToken:
+            typeof photoVerificationToken === 'string' ? photoVerificationToken.trim() : undefined,
+          host: requestHost,
+        });
+        if (!photoProvenance.ok) {
+          return res.status(400).json({
+            error:
+              photoProvenance.reason ||
+              'Invalid image. Please upload a verified photo of the animal with the app and try again.',
+            code: 'INVALID_IMAGE',
+          });
+        }
+      }
+
+      // AI Urgency Triage Assessment with retry & fallback transparency
       let determinedUrgency = urgency;
       let safeGuidance = '';
+      let triageInfo = null;
 
       if (!determinedUrgency || !['LOW', 'MEDIUM', 'HIGH'].includes(determinedUrgency.toUpperCase())) {
-        const triage = await assessUrgency({ animalType, description, photoUrl });
+        const triage = await assessUrgency({ animalType, description, photoUrl: cleanPhotoUrl });
         determinedUrgency = triage.urgency;
         safeGuidance = triage.guidance;
+        triageInfo = triage;
       } else {
         determinedUrgency = determinedUrgency.toUpperCase();
+        triageInfo = {
+          urgency: determinedUrgency,
+          guidance: '',
+          isFallback: false,
+          source: 'manual',
+          manualOverrideAllowed: true,
+        };
       }
+
+      const urgencyLabel =
+        triageInfo.source === 'gemini'
+          ? 'AI Urgency'
+          : triageInfo.source === 'fallback'
+            ? 'Fallback Urgency'
+            : 'Reported Urgency';
 
       const casePayload = {
         citizen: citizenId,
@@ -167,7 +229,8 @@ exports.createReport = async (req, res, next) => {
         reporterPhone: reporterPhone || '',
         animalType: normalizedAnimal,
         description: description || '',
-        photoUrl: photoUrl || '',
+        photoUrl: cleanPhotoUrl,
+        photoVerification: buildCasePhotoVerification(photoProvenance ? photoProvenance.record : null),
         location: {
           latitude: parseFloat(latitude),
           longitude: parseFloat(longitude),
@@ -181,7 +244,7 @@ exports.createReport = async (req, res, next) => {
           {
             status: 'reported',
             timestamp: new Date(),
-            note: `Emergency rescue reported. AI Urgency: ${determinedUrgency}`,
+            note: `Emergency rescue reported. ${urgencyLabel}: ${determinedUrgency}`,
           },
         ],
       };
@@ -202,6 +265,10 @@ exports.createReport = async (req, res, next) => {
         newCase = saveCase(casePayload);
       }
 
+      if (photoProvenance && photoProvenance.record) {
+        await markPhotoConsumed(photoProvenance.record.verificationId, newCase._id);
+      }
+
       // Start smart responder matching
       let dispatchResult = null;
       try {
@@ -219,17 +286,26 @@ exports.createReport = async (req, res, next) => {
           .populate('citizen', 'name phone');
       }
 
-      // Notify socket watchers of new case
+      // Notify socket watchers and coordinators of new case
       emitCaseEvent(newCase._id, 'case_created', {
         case: populatedCase,
         urgency: determinedUrgency,
       });
+      emitCoordinatorEvent('case_created', {
+        caseId: String(newCase._id),
+        case: populatedCase,
+        urgency: determinedUrgency,
+      });
+
+      const trackingToken = !citizenId ? issueGuestTrackingToken(populatedCase) : undefined;
 
       return res.status(201).json({
         success: true,
         message: 'Rescue report submitted successfully',
         case: populatedCase,
+        ...(trackingToken ? { trackingToken } : {}),
         guidance: safeGuidance,
+        triage: triageInfo,
         dispatch: dispatchResult
           ? {
               alertedRescuerId: dispatchResult.selectedRescuer._id,
