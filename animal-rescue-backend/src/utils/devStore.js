@@ -1,6 +1,7 @@
 const fs = require('fs');
 const path = require('path');
 const mongoose = require('mongoose');
+const { buildDemoAdoptions } = require('../constants/demoAdoptions');
 
 /**
  * In-memory Development Store
@@ -21,6 +22,7 @@ const usersMap = new Map();
 const rescuersMap = new Map();
 const escalationsMap = new Map();
 const adoptionsMap = new Map();
+const verifiedPhotosMap = new Map();
 
 // Every stored document gets toObject() so it behaves like a Mongoose document in the controllers
 function asDoc(data) {
@@ -39,7 +41,7 @@ const ISO_DATE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?Z$/;
 let saveTimer = null;
 
 function writeToDisk() {
-  if (!PERSIST) return;
+  if (!PERSIST || isDbConnected()) return;
   try {
     fs.mkdirSync(path.dirname(DATA_FILE), { recursive: true });
     const snapshot = {
@@ -50,6 +52,7 @@ function writeToDisk() {
       animals: Array.from(animalsMap.values()),
       escalations: Array.from(escalationsMap.values()),
       adoptions: Array.from(adoptionsMap.values()),
+      verifiedPhotos: Array.from(verifiedPhotosMap.values()),
     };
     // Write to a temp file first so a crash mid-write can never corrupt the saved data
     const tmp = `${DATA_FILE}.tmp`;
@@ -62,7 +65,7 @@ function writeToDisk() {
 
 // Debounced so a burst of updates becomes a single write
 function persist() {
-  if (!PERSIST || saveTimer) return;
+  if (!PERSIST || isDbConnected() || saveTimer) return;
   saveTimer = setTimeout(() => {
     saveTimer = null;
     writeToDisk();
@@ -90,6 +93,7 @@ function loadFromDisk() {
     (data.animals || []).forEach((a) => animalsMap.set(String(a._id), asDoc(a)));
     (data.escalations || []).forEach((e) => escalationsMap.set(String(e._id), asDoc(e)));
     (data.adoptions || []).forEach((ad) => adoptionsMap.set(String(ad._id), asDoc(ad)));
+    (data.verifiedPhotos || []).forEach((vp) => verifiedPhotosMap.set(String(vp.verificationId), asDoc(vp)));
     console.log(
       `💾 Loaded saved data: ${usersMap.size} users, ${casesMap.size} cases, ${animalsMap.size} animals, ${escalationsMap.size} escalations, ${adoptionsMap.size} adoptions`
     );
@@ -106,12 +110,6 @@ function loadFromDisk() {
 
 if (PERSIST) {
   process.on('exit', flushNow);
-  ['SIGINT', 'SIGTERM'].forEach((sig) =>
-    process.on(sig, () => {
-      flushNow();
-      process.exit(0);
-    })
-  );
 }
 
 // ---------------------------------------------------------------------------
@@ -160,84 +158,7 @@ function seedDemoAccounts() {
 
 function seedDemoAdoptions() {
   if (adoptionsMap.size > 0) return;
-  const demoList = [
-    {
-      _id: '66f001122334455667788101',
-      name: 'Bruno',
-      species: 'dog',
-      breed: 'Golden Indie mix',
-      age: '2 years',
-      gender: 'Male',
-      size: 'Medium',
-      vaccinated: true,
-      sterilised: true,
-      temperament: ['Friendly', 'Good with kids'],
-      location: 'Indiranagar',
-      description: 'Found limping on 100 Feet Road after a road accident. Fully recovered, loves long walks.',
-      photos: ['https://images.unsplash.com/photo-1543466835-00a7907e9de1?auto=format&fit=crop&w=800&q=80'],
-      status: 'available',
-      requests: [],
-      createdAt: new Date(Date.now() - 3 * 86400000),
-      updatedAt: new Date(Date.now() - 3 * 86400000),
-    },
-    {
-      _id: '66f001122334455667788102',
-      name: 'Misty',
-      species: 'cat',
-      breed: 'Tabby kitten',
-      age: '4 months',
-      gender: 'Female',
-      size: 'Small',
-      vaccinated: true,
-      sterilised: false,
-      temperament: ['Playful', 'Cuddly'],
-      location: 'Indiranagar',
-      description: 'Rescued alongside Bruno from the same road accident. Curious, playful and cuddly.',
-      photos: ['https://images.unsplash.com/photo-1514888286974-6c03e2ca1dba?auto=format&fit=crop&w=800&q=80'],
-      status: 'available',
-      requests: [],
-      createdAt: new Date(Date.now() - 2 * 86400000),
-      updatedAt: new Date(Date.now() - 2 * 86400000),
-    },
-    {
-      _id: '66f001122334455667788103',
-      name: 'Coco',
-      species: 'dog',
-      breed: 'Indie puppy',
-      age: '6 months',
-      gender: 'Female',
-      size: 'Small',
-      vaccinated: true,
-      sterilised: false,
-      temperament: ['Energetic', 'Quick learner'],
-      location: 'Jayanagar',
-      description: 'Rescued as a stray puppy and raised at a foster home. Needs a family with time to play and train.',
-      photos: ['https://images.unsplash.com/photo-1587300003388-59208cc962cb?auto=format&fit=crop&w=800&q=80'],
-      status: 'available',
-      requests: [],
-      createdAt: new Date(Date.now() - 1 * 86400000),
-      updatedAt: new Date(Date.now() - 1 * 86400000),
-    },
-    {
-      _id: '66f001122334455667788104',
-      name: 'Sunny',
-      species: 'bird',
-      breed: 'Rose-ringed parakeet',
-      age: '1 year',
-      gender: 'Male',
-      size: 'Small',
-      vaccinated: false,
-      sterilised: false,
-      temperament: ['Chatty', 'Curious'],
-      location: 'Cubbon Park',
-      description: 'Recovered from a kite-thread injury at the wildlife hospital. Best suited to an experienced bird keeper.',
-      photos: ['https://images.unsplash.com/photo-1552728089-57bdde30beb3?auto=format&fit=crop&w=800&q=80'],
-      status: 'available',
-      requests: [],
-      createdAt: new Date(),
-      updatedAt: new Date(),
-    },
-  ];
+  const demoList = buildDemoAdoptions();
   demoList.forEach((d) => adoptionsMap.set(d._id, asDoc(d)));
 }
 
@@ -296,14 +217,19 @@ function seedInitialDemoCases() {
   return true;
 }
 
-seedDemoAccounts();
-loadFromDisk();
-seedDemoAccounts(); // re-add demo accounts if an older save file did not contain them
-seedDemoAdoptions();
-if (seedInitialDemoCases() || PERSIST) persist();
-
 function isDbConnected() {
   return mongoose.connection.readyState === 1;
+}
+
+if (!isDbConnected()) {
+  seedDemoAccounts();
+  loadFromDisk();
+  seedDemoAccounts(); // re-add demo accounts if an older save file did not contain them
+  seedDemoAdoptions();
+  const seededDemoCases = seedInitialDemoCases();
+  if (PERSIST && (seededDemoCases || !fs.existsSync(DATA_FILE))) {
+    persist();
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -639,6 +565,53 @@ function addAdoptionRequest(adoptionId, requestData) {
   return newReq;
 }
 
+function saveVerifiedPhoto(photoData) {
+  const id = photoData.verificationId ? String(photoData.verificationId) : new mongoose.Types.ObjectId().toString();
+  const doc = asDoc({
+    ...photoData,
+    verificationId: id,
+    verifiedAt: photoData.verifiedAt || new Date(),
+  });
+  verifiedPhotosMap.set(id, doc);
+  persist();
+  return doc;
+}
+
+function getVerifiedPhotoById(verificationId) {
+  if (!verificationId) return null;
+  return verifiedPhotosMap.get(String(verificationId)) || null;
+}
+
+function getVerifiedPhotoByUrl(url) {
+  if (!url) return null;
+  for (const vp of verifiedPhotosMap.values()) {
+    if (vp.url === url) return vp;
+  }
+  return null;
+}
+
+function countVerifiedPhotosBySha256(sha256) {
+  if (!sha256) return 0;
+  let count = 0;
+  for (const vp of verifiedPhotosMap.values()) {
+    if (vp.sha256 === sha256) count += 1;
+  }
+  return count;
+}
+
+function markVerifiedPhotoConsumed(verificationId, caseId) {
+  const existing = verifiedPhotosMap.get(String(verificationId || ''));
+  if (!existing) return null;
+  const updated = asDoc({
+    ...existing,
+    usedByCaseId: String(caseId),
+    consumedAt: new Date(),
+  });
+  verifiedPhotosMap.set(existing.verificationId, updated);
+  persist();
+  return updated;
+}
+
 module.exports = {
   isDbConnected,
   persist,
@@ -674,10 +647,16 @@ module.exports = {
   updateAdoption,
   deleteAdoption,
   addAdoptionRequest,
+  saveVerifiedPhoto,
+  getVerifiedPhotoById,
+  getVerifiedPhotoByUrl,
+  countVerifiedPhotosBySha256,
+  markVerifiedPhotoConsumed,
   casesMap,
   animalsMap,
   usersMap,
   rescuersMap,
   escalationsMap,
   adoptionsMap,
+  verifiedPhotosMap,
 };
