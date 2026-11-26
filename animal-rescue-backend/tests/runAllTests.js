@@ -12,6 +12,7 @@ const tests = [
   'tests/devStoreAndRescuers.test.js',
   'tests/uploadPipeline.test.js',
   'tests/simulateEndToEnd.test.js',
+  'tests/productionVerification.test.js',
 ];
 
 console.log('====================================================');

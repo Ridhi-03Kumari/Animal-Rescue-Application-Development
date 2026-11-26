@@ -1,200 +1,318 @@
-// Animal photo check: how every Gemini answer (and failure) is turned into valid / invalid / unavailable.
-// Gemini is never called here; fetch is replaced with a fake.
+/**
+ * Deterministic Unit Tests for Animal Photo Verification Service (Mocked Gemini Vision)
+ *
+ * Uses valid binary JPEG/PNG fixtures generated in-memory and mocks `global.fetch` so
+ * Gemini is never called over the network here. Real Gemini API tests live separately in
+ * `tests/imageValidationLive.test.js`.
+ */
+
 const assert = require('assert');
+const { createMinimalJpeg, createValidPng } = require('./helpers/imageFixtures');
 
 process.env.GEMINI_API_KEY = 'test-key-not-real';
-process.env.NODE_ENV = 'test'; // no waiting between the retries below
-const { validateAnimalPhoto } = require('../src/services/imageValidationService');
+process.env.NODE_ENV = 'test';
 
-const photo = { buffer: Buffer.from('fake-jpeg-bytes'), mimeType: 'image/jpeg' };
+const {
+  validateAnimalPhoto,
+  applyVerificationPolicy,
+  RESPONSE_JSON_SCHEMA,
+} = require('../src/services/imageValidationService');
+
+const validJpeg = { buffer: createMinimalJpeg({ width: 256, height: 192 }), mimeType: 'image/jpeg' };
+const validPng = { buffer: createValidPng({ width: 128, height: 128 }), mimeType: 'image/png' };
 const originalFetch = global.fetch;
 
-const geminiSays = (text) => ({
+const makeAssessment = (overrides = {}) => ({
+  animal_detected: true,
+  animal_type: 'dog',
+  animal_count: 1,
+  photographic_image: true,
+  illustration_detected: false,
+  ai_generation_suspicion: 'none',
+  image_integrity: 'valid',
+  decision: 'ACCEPT',
+  requires_manual_review: false,
+  reason: 'A real dog is visibly present on a street.',
+  ...overrides,
+});
+
+const geminiSaysJson = (payload, extraParts = []) => ({
   ok: true,
   status: 200,
-  json: async () => ({ candidates: [{ content: { parts: [{ text }] } }] }),
+  json: async () => ({
+    candidates: [
+      {
+        finishReason: 'STOP',
+        content: {
+          parts: [
+            ...extraParts,
+            { text: typeof payload === 'string' ? payload : JSON.stringify(payload) },
+          ],
+        },
+      },
+    ],
+  }),
 });
 
 async function run() {
-  console.log('--- RUNNING ANIMAL PHOTO CHECK TESTS ---\n');
+  console.log('--- RUNNING HARDENED PHOTO VERIFICATION UNIT TESTS (MOCKED GEMINI) ---\n');
 
   try {
-    // 1. A real animal is accepted, and the photo is sent to Gemini as image data
+    // 1. Genuine animal photograph -> ACCEPT (valid), and structured request payload includes schema & real bytes
     let sent = null;
     global.fetch = async (url, options) => {
       sent = { url, options, body: JSON.parse(options.body) };
-      return geminiSays('{"realAnimal": true, "reason": "A dog standing on a street."}');
+      return geminiSaysJson(makeAssessment({ animal_type: 'dog', reason: 'Genuine street dog photo.' }));
     };
-    const valid = await validateAnimalPhoto(photo);
-    assert.strictEqual(valid.status, 'valid');
+    const accepted = await validateAnimalPhoto(validJpeg);
+    assert.strictEqual(accepted.status, 'valid');
+    assert.strictEqual(accepted.decision, 'ACCEPT');
+    assert.strictEqual(accepted.requiresManualReview, false);
+    assert.strictEqual(accepted.assessment.animal_type, 'dog');
     const parts = sent.body.contents[0].parts;
     assert.strictEqual(parts[1].inlineData.mimeType, 'image/jpeg');
-    assert.strictEqual(parts[1].inlineData.data, photo.buffer.toString('base64'), 'the photo itself is sent');
-    assert.ok(!sent.url.includes('test-key-not-real'), 'the API key is not put in the URL');
-    console.log('✔ real animal -> valid');
+    assert.strictEqual(parts[1].inlineData.data, validJpeg.buffer.toString('base64'));
+    assert.ok(!sent.url.includes('test-key-not-real'), 'API key stays out of URL');
+    assert.strictEqual(sent.body.generationConfig.responseMimeType, 'application/json');
+    assert.deepStrictEqual(sent.body.generationConfig.responseJsonSchema, RESPONSE_JSON_SCHEMA);
+    console.log('✔ Genuine animal photo -> ACCEPT + strict structured schema sent');
 
-    // 2. Not an animal -> invalid, with Gemini's reason kept
-    global.fetch = async () => geminiSays('{"realAnimal": false, "reason": "A close-up of a plate of food."}');
-    const healthy = await validateAnimalPhoto(photo);
-    assert.strictEqual(healthy.status, 'invalid');
-    assert.strictEqual(healthy.reason, 'A close-up of a plate of food.');
-    console.log('✔ random picture -> invalid');
-
-    // 3. Only an explicit true counts: missing field, string "true", or wrapped in markdown fences
-    for (const odd of ['{"reason": "no verdict"}', '{"realAnimal": "true"}', '{"realAnimal": null}']) {
-      global.fetch = async () => geminiSays(odd);
-      assert.strictEqual((await validateAnimalPhoto(photo)).status, 'invalid', `"${odd}" is not accepted`);
-    }
-    global.fetch = async () => geminiSays('```json\n{"realAnimal": true, "reason": "ok"}\n```');
-    assert.strictEqual((await validateAnimalPhoto(photo)).status, 'valid', 'markdown fences are tolerated');
-    console.log('✔ only an explicit true is accepted');
-
-    // 3b. A real animal that is not an original photo is refused: AI-generated, stock / internet picture, or a screen
-    const flags = (over) =>
-      JSON.stringify({ realAnimal: true, aiGenerated: false, professionalOrWeb: false, screenOrPrint: false, reason: 'ok', ...over });
-
+    // 1b. Android "image/jpg" non-standard MIME alias normalized cleanly to "image/jpeg"
     global.fetch = async (url, options) => {
-      sent = { url, options, body: JSON.parse(options.body) };
-      return geminiSays(flags({}));
+      sent = { body: JSON.parse(options.body) };
+      return geminiSaysJson(makeAssessment({ animal_type: 'cat' }));
     };
-    assert.strictEqual((await validateAnimalPhoto(photo)).status, 'valid', 'real animal, all other answers "no" -> valid');
-    const prompt = sent.body.contents[0].parts[0].text;
-    for (const question of ['realAnimal', 'aiGenerated', 'professionalOrWeb', 'screenOrPrint']) {
-      assert.ok(prompt.includes(question), `the prompt asks about ${question}`);
-    }
+    const jpgAlias = await validateAnimalPhoto({ buffer: validJpeg.buffer, mimeType: 'image/jpg' });
+    assert.strictEqual(jpgAlias.status, 'valid');
+    assert.strictEqual(sent.body.contents[0].parts[1].inlineData.mimeType, 'image/jpeg');
+    console.log('✔ image/jpg MIME normalized cleanly -> valid');
 
-    for (const [flag, reason] of [
-      ['aiGenerated', 'This picture looks AI-generated.'],
-      ['professionalOrWeb', 'This is a professional stock photo.'],
-      ['screenOrPrint', 'This is a photo of a computer screen.'],
+    // 1c. Thought parts before JSON answer (Gemini 3.x thinking models) are skipped cleanly
+    global.fetch = async () =>
+      geminiSaysJson(makeAssessment({ animal_type: 'cow' }), [
+        { thought: true, text: 'Let me check if this cow looks genuine...' },
+      ]);
+    const withThought = await validateAnimalPhoto(validPng);
+    assert.strictEqual(withThought.status, 'valid');
+    assert.strictEqual(withThought.assessment.animal_type, 'cow');
+    console.log('✔ Thinking parts filtered before JSON parsing');
+
+    // 1d. Blurry yet identifiable genuine animal photograph -> ACCEPT
+    global.fetch = async () =>
+      geminiSaysJson(
+        makeAssessment({
+          animal_type: 'cat',
+          ai_generation_suspicion: 'none',
+          reason: 'Slightly out-of-focus photograph of a real tabby cat.',
+        })
+      );
+    const blurryRes = await validateAnimalPhoto(validJpeg);
+    assert.strictEqual(blurryRes.status, 'valid');
+    assert.strictEqual(blurryRes.decision, 'ACCEPT');
+    console.log('✔ Blurry identifiable genuine animal photo -> ACCEPT');
+
+    // 2. Non-animal photograph -> REJECT (invalid)
+    global.fetch = async () =>
+      geminiSaysJson(
+        makeAssessment({
+          animal_detected: false,
+          animal_type: 'none',
+          animal_count: 0,
+          decision: 'REJECT',
+          reason: 'Photograph of a parked car with no animal visible.',
+        })
+      );
+    const nonAnimal = await validateAnimalPhoto(validJpeg);
+    assert.strictEqual(nonAnimal.status, 'invalid');
+    assert.strictEqual(nonAnimal.decision, 'REJECT');
+    console.log('✔ Non-animal photo -> REJECT');
+
+    // 3. Illustration, cartoon, watercolor, and 3D render -> REJECT even if animal_detected=true AND even if Gemini tried decision=ACCEPT
+    for (const artCase of [
+      makeAssessment({
+        photographic_image: false,
+        illustration_detected: true,
+        decision: 'REJECT',
+        reason: 'Pencil drawing of a dog.',
+      }),
+      makeAssessment({
+        photographic_image: false,
+        illustration_detected: true,
+        decision: 'ACCEPT', // contradicts illustration_detected=true -> backend policy overrides!
+        reason: 'Cartoon cat illustration.',
+      }),
+      makeAssessment({
+        photographic_image: false,
+        illustration_detected: false,
+        decision: 'ACCEPT', // contradicts photographic_image=false -> backend policy overrides!
+        reason: '3D CGI render or screenshot framing.',
+      }),
     ]) {
-      global.fetch = async () => geminiSays(flags({ [flag]: true, reason }));
-      const refused = await validateAnimalPhoto(photo);
-      assert.strictEqual(refused.status, 'invalid', `${flag} -> invalid even though an animal is visible`);
-      assert.strictEqual(refused.reason, reason, 'the reason is passed on');
+      global.fetch = async () => geminiSaysJson(artCase);
+      const res = await validateAnimalPhoto(validJpeg);
+      assert.strictEqual(res.status, 'invalid', 'Backend policy must reject non-photographic art');
+      assert.strictEqual(res.decision, 'REJECT');
+    }
+    console.log('✔ Illustrations, cartoons, 3D renders, screenshots -> REJECT (backend policy enforced)');
+
+    // 4. Obvious AI artwork (high suspicion) -> REJECT; Photorealistic AI uncertainty (medium) -> MANUAL_REVIEW
+    global.fetch = async () =>
+      geminiSaysJson(
+        makeAssessment({
+          ai_generation_suspicion: 'high',
+          photographic_image: false,
+          decision: 'REJECT',
+          reason: 'Synthetic AI texture and deformed limbs.',
+        })
+      );
+    assert.strictEqual((await validateAnimalPhoto(validJpeg)).status, 'invalid');
+
+    global.fetch = async () =>
+      geminiSaysJson(
+        makeAssessment({
+          ai_generation_suspicion: 'medium',
+          photographic_image: true,
+          illustration_detected: false,
+          decision: 'MANUAL_REVIEW',
+          requires_manual_review: true,
+          reason: 'Photorealistic dog image shows minor ambiguous synthetic lighting cues.',
+        })
+      );
+    const uncertain = await validateAnimalPhoto(validJpeg);
+    assert.strictEqual(uncertain.status, 'manual_review');
+    assert.strictEqual(uncertain.decision, 'MANUAL_REVIEW');
+    assert.strictEqual(uncertain.requiresManualReview, true);
+
+    // Policy invariant: even if model said ACCEPT with suspicion=medium, backend promotes to MANUAL_REVIEW
+    const promoted = applyVerificationPolicy(makeAssessment({ ai_generation_suspicion: 'medium', decision: 'ACCEPT' }));
+    assert.strictEqual(promoted.status, 'manual_review');
+    assert.strictEqual(promoted.requiresManualReview, true);
+    console.log('✔ High-suspicion AI -> REJECT; uncertain photorealistic -> MANUAL_REVIEW');
+
+    // 5. Missing/malformed schema fields & bad JSON -> NEVER auto-accepted (fail closed -> unavailable)
+    for (const broken of [
+      '{"reason": "no fields"}',
+      '{"animal_detected": "true", "decision": "ACCEPT"}',
+      JSON.stringify({ ...makeAssessment(), animal_detected: undefined }),
+      JSON.stringify({ ...makeAssessment(), ai_generation_suspicion: 'certainly_real' }),
+      JSON.stringify({ ...makeAssessment(), decision: 'ALLOW_ANYWAY' }),
+      'this is not json',
+    ]) {
+      global.fetch = async () => geminiSaysJson(broken);
+      const res = await validateAnimalPhoto(validJpeg);
+      assert.notStrictEqual(res.status, 'valid', `Malformed payload must never be valid: ${broken}`);
+      assert.strictEqual(res.status, 'unavailable');
+      assert.strictEqual(res.decision, 'UNAVAILABLE');
     }
 
-    // Not an animal stays invalid whatever the other answers say
-    global.fetch = async () => geminiSays(flags({ realAnimal: false, reason: 'A QR code.' }));
-    assert.strictEqual((await validateAnimalPhoto(photo)).status, 'invalid');
-    console.log('✔ AI-generated, stock/internet and screen pictures are refused even with an animal in them');
+    // Markdown fences tolerated ONLY when all required structured fields are valid
+    global.fetch = async () => geminiSaysJson('```json\n' + JSON.stringify(makeAssessment()) + '\n```');
+    assert.strictEqual((await validateAnimalPhoto(validJpeg)).status, 'valid');
+    console.log('✔ Incomplete / malformed / non-JSON responses fail closed safely (never ACCEPT)');
 
-    // 4. Failures of the check itself are "unavailable", never "valid"
-    global.fetch = async () => ({ ok: false, status: 429, json: async () => ({}) });
-    assert.strictEqual((await validateAnimalPhoto(photo)).status, 'unavailable', 'Gemini error');
+    // 6. Binary integrity & MIME spoofing BEFORE Gemini call
+    let geminiCalled = false;
+    global.fetch = async () => {
+      geminiCalled = true;
+      return geminiSaysJson(makeAssessment());
+    };
+
+    const corrupt = await validateAnimalPhoto({ buffer: Buffer.from('not-real-jpeg-data'), mimeType: 'image/jpeg' });
+    assert.strictEqual(corrupt.status, 'invalid');
+
+    const truncatedJpeg = await validateAnimalPhoto({ buffer: validJpeg.buffer.subarray(0, 20), mimeType: 'image/jpeg' });
+    assert.strictEqual(truncatedJpeg.status, 'invalid');
+
+    const empty = await validateAnimalPhoto({ buffer: Buffer.alloc(0), mimeType: 'image/png' });
+    assert.strictEqual(empty.status, 'invalid');
+
+    const gif = await validateAnimalPhoto({ buffer: Buffer.from('GIF89a......00000'), mimeType: 'image/gif' });
+    assert.strictEqual(gif.status, 'invalid');
+
+    const pdfAsJpg = await validateAnimalPhoto({ buffer: Buffer.from('%PDF-1.4\nfake-pdf-doc'), mimeType: 'image/jpeg' });
+    assert.strictEqual(pdfAsJpg.status, 'invalid');
+
+    const pngAsJpg = await validateAnimalPhoto({ buffer: validPng.buffer, mimeType: 'image/jpeg' });
+    assert.strictEqual(pngAsJpg.status, 'invalid');
+
+    // Embedded AI generator metadata in PNG chunk rejected locally
+    const aiPng = createValidPng({
+      width: 128,
+      height: 128,
+      textChunks: [{ keyword: 'parameters', value: 'stray dog\nSteps: 30, Sampler: Euler a, Model: ComfyUI' }],
+    });
+    const aiMetaRes = await validateAnimalPhoto({ buffer: aiPng, mimeType: 'image/png' });
+    assert.strictEqual(aiMetaRes.status, 'invalid');
+    assert.strictEqual(geminiCalled, false, 'Invalid/corrupt/MIME-spoofed/AI-tagged files must NOT hit Gemini');
+    console.log('✔ Corrupted, empty, GIF, PDF-as-JPG, PNG-as-JPG, and AI-metadata files rejected locally without calling Gemini');
+
+    // 7. Rate limit (429), 503 retry, network down, timeout, safety block, hung deadline, missing API key
+    let calls = 0;
+    global.fetch = async () => {
+      calls += 1;
+      return { ok: false, status: 429, json: async () => ({}) };
+    };
+    const rateLimited = await validateAnimalPhoto(validJpeg);
+    assert.strictEqual(rateLimited.status, 'unavailable');
+    assert.strictEqual(calls, 2, '429 rate-limit retried once then fails closed as unavailable');
+
+    calls = 0;
+    global.fetch = async () => {
+      calls += 1;
+      return calls === 1 ? { ok: false, status: 503, json: async () => ({}) } : geminiSaysJson(makeAssessment());
+    };
+    assert.strictEqual((await validateAnimalPhoto(validJpeg)).status, 'valid');
+    assert.strictEqual(calls, 2);
 
     global.fetch = async () => {
       throw new TypeError('fetch failed');
     };
-    assert.strictEqual((await validateAnimalPhoto(photo)).status, 'unavailable', 'network down');
-
-    global.fetch = async () => geminiSays('this is not json');
-    assert.strictEqual((await validateAnimalPhoto(photo)).status, 'unavailable', 'unreadable answer');
-
-    global.fetch = async () => ({ ok: true, status: 200, json: async () => ({ candidates: [] }) });
-    assert.strictEqual((await validateAnimalPhoto(photo)).status, 'unavailable', 'empty answer');
-
-    global.fetch = async () => ({
-      ok: true,
-      status: 200,
-      json: async () => ({ promptFeedback: { blockReason: 'SAFETY' } }),
-    });
-    assert.strictEqual((await validateAnimalPhoto(photo)).status, 'invalid', 'blocked photo is not usable');
-    console.log('✔ Gemini failures never let a photo through');
-
-    // 4b. A brief outage is retried once, so a good photo is not refused just because Gemini was busy
-    let calls = 0;
-    global.fetch = async () => {
-      calls += 1;
-      return calls === 1
-        ? { ok: false, status: 503, json: async () => ({}) }
-        : geminiSays('{"realAnimal": true, "reason": "A dog."}');
-    };
-    assert.strictEqual((await validateAnimalPhoto(photo)).status, 'valid', 'busy once, then fine');
-    assert.strictEqual(calls, 2, 'it tried a second time');
+    assert.strictEqual((await validateAnimalPhoto(validJpeg)).status, 'unavailable');
 
     calls = 0;
     global.fetch = async () => {
       calls += 1;
-      return { ok: false, status: 503, json: async () => ({}) };
+      const timeoutErr = new Error('aborted');
+      timeoutErr.name = 'AbortError';
+      throw timeoutErr;
     };
-    assert.strictEqual((await validateAnimalPhoto(photo)).status, 'unavailable', 'still busy -> not accepted');
-    assert.strictEqual(calls, 2, 'it gives up after one retry');
-
-    calls = 0;
-    global.fetch = async () => {
-      calls += 1;
-      const timeout = new Error('aborted');
-      timeout.name = 'AbortError';
-      throw timeout;
-    };
-    assert.strictEqual((await validateAnimalPhoto(photo)).status, 'unavailable', 'timeout');
-    assert.strictEqual(calls, 2, 'a stuck request is dropped early and tried once more');
-
-    // ...and when that second try answers, the photo is checked normally
-    calls = 0;
-    global.fetch = async () => {
-      calls += 1;
-      if (calls === 1) {
-        const timeout = new Error('aborted');
-        timeout.name = 'AbortError';
-        throw timeout;
-      }
-      return geminiSays('{"realAnimal": true, "reason": "A bird."}');
-    };
-    assert.strictEqual((await validateAnimalPhoto(photo)).status, 'valid', 'slow once, then fine');
+    assert.strictEqual((await validateAnimalPhoto(validJpeg)).status, 'unavailable');
     assert.strictEqual(calls, 2);
 
-    calls = 0;
-    global.fetch = async () => {
-      calls += 1;
-      return { ok: false, status: 400, json: async () => ({}) };
-    };
-    await validateAnimalPhoto(photo);
-    assert.strictEqual(calls, 1, 'a request error (400) is not retried');
-    console.log('✔ a brief outage or a stuck request is retried once; real failures are not');
+    global.fetch = async () => ({ ok: true, status: 200, json: async () => ({ promptFeedback: { blockReason: 'SAFETY' } }) });
+    assert.strictEqual((await validateAnimalPhoto(validJpeg)).status, 'invalid');
 
-    // 4c. A request that never answers and ignores its time limit cannot hold the check forever
+    // Deadline abort cancels cleanly with no orphaned retry
     {
       const realSetTimeout = global.setTimeout;
-      // Make the 20 s overall deadline fire at once; leave the other timers alone
-      global.setTimeout = (fn, ms, ...rest) => realSetTimeout(fn, ms === 20000 ? 5 : ms, ...rest);
-      global.fetch = () => new Promise(() => {}); // never settles, does not even honour the abort signal
+      global.setTimeout = (fn, ms, ...rest) => realSetTimeout(fn, ms === 24000 ? 15 : ms, ...rest);
+      let hungCalls = 0;
+      global.fetch = (url, opts) => {
+        hungCalls += 1;
+        return new Promise(() => {});
+      };
       try {
         const started = Date.now();
-        const stuck = await validateAnimalPhoto(photo);
-        assert.strictEqual(stuck.status, 'unavailable', 'a hung check ends as unavailable');
-        assert.ok(Date.now() - started < 2000, 'it does not wait for the hung request');
+        const stuck = await validateAnimalPhoto(validJpeg);
+        assert.strictEqual(stuck.status, 'unavailable');
+        assert.ok(Date.now() - started < 1500);
+        assert.strictEqual(hungCalls, 1, 'Deadline abort must stop hung check without orphaned retry');
       } finally {
         global.setTimeout = realSetTimeout;
       }
     }
-    console.log('✔ a hung request is cut off by the overall deadline');
 
-    // 5. Files Gemini cannot read, or empty files, are invalid without calling Gemini at all
-    let called = false;
-    global.fetch = async () => {
-      called = true;
-      return geminiSays('{"realAnimal": true}');
-    };
-    assert.strictEqual((await validateAnimalPhoto({ ...photo, mimeType: 'image/gif' })).status, 'invalid');
-    assert.strictEqual((await validateAnimalPhoto({ ...photo, mimeType: 'application/pdf' })).status, 'invalid');
-    assert.strictEqual((await validateAnimalPhoto({ buffer: Buffer.alloc(0), mimeType: 'image/png' })).status, 'invalid');
-    assert.strictEqual(called, false, 'unsupported or empty files are rejected before any request');
-    console.log('✔ unsupported / empty files -> invalid');
-
-    // 6. No API key -> unavailable (not accepted)
     delete process.env.GEMINI_API_KEY;
-    assert.strictEqual((await validateAnimalPhoto(photo)).status, 'unavailable');
-    console.log('✔ no API key -> unavailable');
+    assert.strictEqual((await validateAnimalPhoto(validJpeg)).status, 'unavailable');
+    console.log('✔ Rate limit (429), 503 retries, AbortError, overall deadline, safety block, and missing key handled safely');
 
-    console.log('\n✅ ALL PHOTO CHECK TESTS PASSED SUCCESSFULLY!\n');
+    console.log('\n✅ ALL HARDENED PHOTO VERIFICATION UNIT TESTS PASSED!\n');
   } finally {
     global.fetch = originalFetch;
   }
 }
 
 run().catch((err) => {
-  console.error('❌ Photo check test failed:', err);
+  console.error('❌ Photo verification test failed:', err);
   process.exit(1);
 });

@@ -1,160 +1,255 @@
+/**
+ * End-to-End Upload Pipeline, Cloudinary Gatekeeping & Security Provenance Tests
+ *
+ * Proves:
+ *   - Multer MIME & extension filtering (camera formats only + Android ContentProvider support).
+ *   - Cloudinary is NEVER called for corrupted/invalid/422/503 uploads.
+ *   - Server issues signed verificationToken + stores VerifiedPhoto provenance record.
+ *   - Report endpoint rejects arbitrary URLs, forged Cloudinary URLs bypassing /upload,
+ *     substituted URL+token mismatches, and replayed single-use tokens.
+ *   - Report endpoint strips client-supplied spoofed verification fields.
+ *   - Duplicate sha256 uploads trigger MANUAL_REVIEW flag preserved on stored Case.
+ */
+
 const assert = require('assert');
+const fs = require('fs');
+const http = require('http');
 const path = require('path');
+
+process.env.DEV_STORE_PERSIST = 'false';
+
+const app = require('../src/app');
 const upload = require('../src/middleware/upload');
-const reportController = require('../src/controllers/reportController');
-const { saveCase } = require('../src/utils/devStore');
+const cloudinaryConfig = require('../src/config/cloudinary');
+const imageValidation = require('../src/services/imageValidationService');
+const { createValidPng } = require('./helpers/imageFixtures');
 
 async function runUploadPipelineTests() {
-  console.log('--- RUNNING UPLOAD PIPELINE & ANDROID PHOTO VALIDATION TESTS ---\n');
+  console.log('--- RUNNING UPLOAD PIPELINE, PROVENANCE & SECURITY TESTS ---\n');
 
-  // Test 1: Standard file with valid .jpg extension and image/jpeg MIME
-  await new Promise((resolve, reject) => {
-    const file = { originalname: 'dog-injury.jpg', mimetype: 'image/jpeg' };
-    upload.fileFilter({}, file, (err, accepted) => {
-      if (err) return reject(new Error(`Test 1 Failed: ${err.message}`));
-      assert.strictEqual(accepted, true, 'Valid JPEG file should be accepted');
-      console.log('✅ Test 1 Passed: Standard JPEG image with extension accepted');
-      resolve();
+  // Test 1-7: Multer fileFilter & limits compatibility (including image/jpg & HEIC/HEIF normalization)
+  for (const [desc, file, shouldAccept, expectedExt] of [
+    ['Standard JPEG', { originalname: 'dog-injury.jpg', mimetype: 'image/jpeg' }, true, null],
+    ['Android image/jpg alias', { originalname: 'cam.jpg', mimetype: 'image/jpg' }, true, null],
+    ['Standard PNG', { originalname: 'cat-rescue.png', mimetype: 'image/png' }, true, null],
+    ['iOS/Android HEIC', { originalname: 'photo.heic', mimetype: 'image/heic' }, true, null],
+    ['Extensionless Android JPEG', { originalname: '1000000034', mimetype: 'image/jpeg' }, true, '1000000034.jpg'],
+    ['Extensionless Android PNG', { originalname: 'content_media_10029', mimetype: 'image/png' }, true, 'content_media_10029.png'],
+    ['GIF rejected as unsupported', { originalname: 'anim.gif', mimetype: 'image/gif' }, false, /Invalid MIME type/i],
+    ['PDF rejected', { originalname: 'document.pdf', mimetype: 'application/pdf' }, false, /Invalid MIME type/i],
+    ['Executable disguised as JPEG', { originalname: 'exploit.exe', mimetype: 'image/jpeg' }, false, /Invalid file extension/i],
+  ]) {
+    await new Promise((resolve, reject) => {
+      upload.fileFilter({}, file, (err, accepted) => {
+        if (shouldAccept) {
+          if (err) return reject(new Error(`${desc} failed: ${err.message}`));
+          assert.strictEqual(accepted, true, desc);
+          if (expectedExt) assert.strictEqual(file.originalname, expectedExt, desc);
+        } else {
+          assert(err, `${desc} must fail`);
+          assert(expectedExt.test(err.message), `${desc} error message mismatch: ${err.message}`);
+        }
+        resolve();
+      });
     });
-  });
-
-  // Test 2: Standard file with valid .png extension and image/png MIME
-  await new Promise((resolve, reject) => {
-    const file = { originalname: 'cat-rescue.png', mimetype: 'image/png' };
-    upload.fileFilter({}, file, (err, accepted) => {
-      if (err) return reject(new Error(`Test 2 Failed: ${err.message}`));
-      assert.strictEqual(accepted, true, 'Valid PNG file should be accepted');
-      console.log('✅ Test 2 Passed: Standard PNG image with extension accepted');
-      resolve();
-    });
-  });
-
-  // Test 3: Android ContentProvider URI filename without extension (e.g. "1000000034") with image/jpeg
-  await new Promise((resolve, reject) => {
-    const file = { originalname: '1000000034', mimetype: 'image/jpeg' };
-    upload.fileFilter({}, file, (err, accepted) => {
-      if (err) return reject(new Error(`Test 3 Failed: ${err.message}`));
-      assert.strictEqual(accepted, true, 'Android extensionless JPEG should be accepted');
-      assert.strictEqual(file.originalname, '1000000034.jpg', 'Android filename should be normalized with .jpg');
-      console.log('✅ Test 3 Passed: Android extensionless filename normalized with .jpg extension');
-      resolve();
-    });
-  });
-
-  // Test 4: Android ContentProvider URI filename without extension with image/png
-  await new Promise((resolve, reject) => {
-    const file = { originalname: 'content_media_10029', mimetype: 'image/png' };
-    upload.fileFilter({}, file, (err, accepted) => {
-      if (err) return reject(new Error(`Test 4 Failed: ${err.message}`));
-      assert.strictEqual(accepted, true, 'Android extensionless PNG should be accepted');
-      assert.strictEqual(file.originalname, 'content_media_10029.png', 'Android filename should be normalized with .png');
-      console.log('✅ Test 4 Passed: Android extensionless filename normalized with .png extension');
-      resolve();
-    });
-  });
-
-  // Test 5: Reject invalid MIME type (e.g. application/pdf)
-  await new Promise((resolve) => {
-    const file = { originalname: 'document.pdf', mimetype: 'application/pdf' };
-    upload.fileFilter({}, file, (err, accepted) => {
-      assert(err, 'Should reject invalid MIME type');
-      assert(/Invalid MIME type/i.test(err.message), 'Error message should clearly state Invalid MIME type');
-      console.log('✅ Test 5 Passed: Invalid MIME type rejected with descriptive error');
-      resolve();
-    });
-  });
-
-  // Test 6: Reject invalid extension (e.g. script.exe disguised as image/jpeg)
-  await new Promise((resolve) => {
-    const file = { originalname: 'exploit.exe', mimetype: 'image/jpeg' };
-    upload.fileFilter({}, file, (err, accepted) => {
-      assert(err, 'Should reject invalid file extension');
-      assert(/Invalid file extension/i.test(err.message), 'Error message should clearly state Invalid file extension');
-      console.log('✅ Test 6 Passed: Disguised executable extension rejected with descriptive error');
-      resolve();
-    });
-  });
-
-  // Test 7: Verify limits configuration (10MB limit and 1 file)
+  }
   assert.strictEqual(upload.limits.fileSize, 10 * 1024 * 1024, 'Multer limit must remain 10MB');
   assert.strictEqual(upload.limits.files, 1, 'Multer files limit must remain 1');
-  console.log('✅ Test 7 Passed: Multer fileSize limit preserved at 10 MB and single file');
+  console.log('✅ Tests 1-7 Passed: Multer normalization, HEIC support, GIF/PDF/EXE blocks, and 10MB limits');
 
-  // Test 8: End-to-end report creation with uploaded photo URL
-  // A report only accepts photo addresses that the upload route produced (after the animal-photo check), so this
-  // is the exact shape of a Cloudinary address from routes/upload.js + config/cloudinary.js.
-  process.env.CLOUDINARY_CLOUD_NAME = 'animal-rescue';
-  const mockPhotoUrl =
-    'https://res.cloudinary.com/animal-rescue/image/upload/v123456/animal_rescue/reports/rescue-1731835000000-482913.jpg';
-  const mockReq = {
-    body: {
+  // Spin up ephemeral HTTP server around real Express routes to test /upload + /reports end-to-end
+  const server = http.createServer(app);
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const { port } = server.address();
+  const baseUrl = `http://127.0.0.1:${port}/api/v1`;
+
+  const origValidate = imageValidation.validateAnimalPhoto;
+  const origUploader = cloudinaryConfig.cloudinary.uploader.upload_stream;
+  const createdLocalFiles = [];
+
+  try {
+    const pngBufA = createValidPng({ width: 96, height: 96 });
+    const pngBufB = createValidPng({ width: 80, height: 80 });
+
+    const makeUploadForm = (buf, mime = 'image/png', filename = 'animal.png') => {
+      const form = new FormData();
+      form.append('photo', new Blob([buf], { type: mime }), filename);
+      return form;
+    };
+
+    // Spy whether Cloudinary upload_stream would be invoked if configured
+    let cloudinaryStreamCalls = 0;
+    cloudinaryConfig.cloudinary.uploader.upload_stream = (...args) => {
+      cloudinaryStreamCalls += 1;
+      return origUploader.apply(cloudinaryConfig.cloudinary.uploader, args);
+    };
+
+    // Test 8: Corrupted bytes rejected BEFORE calling Gemini or Cloudinary (422)
+    let geminiMockCalls = 0;
+    imageValidation.validateAnimalPhoto = async () => {
+      geminiMockCalls += 1;
+      return { status: 'valid', decision: 'ACCEPT', model: 'mock-gemini', assessment: { animal_detected: true, animal_type: 'dog', animal_count: 1, photographic_image: true, illustration_detected: false, ai_generation_suspicion: 'none', image_integrity: 'valid' } };
+    };
+    const corruptUpload = await fetch(`${baseUrl}/upload`, {
+      method: 'POST',
+      body: makeUploadForm(Buffer.from('not-a-real-png-at-all'), 'image/png', 'bad.png'),
+    });
+    assert.strictEqual(corruptUpload.status, 422);
+    assert.strictEqual(geminiMockCalls, 0, 'Corrupted file must not reach Gemini');
+    assert.strictEqual(cloudinaryStreamCalls, 0, 'Corrupted file must not reach Cloudinary');
+
+    // Rejected by Gemini (422) and unavailable (503) never reach storage
+    imageValidation.validateAnimalPhoto = async () => ({
+      status: 'invalid',
+      decision: 'REJECT',
+      reason: 'Drawing of a dog.',
+    });
+    const artUpload = await fetch(`${baseUrl}/upload`, { method: 'POST', body: makeUploadForm(pngBufA) });
+    assert.strictEqual(artUpload.status, 422);
+    assert.strictEqual(cloudinaryStreamCalls, 0, 'Rejected illustration must never touch Cloudinary');
+
+    imageValidation.validateAnimalPhoto = async () => ({
+      status: 'unavailable',
+      decision: 'UNAVAILABLE',
+      reason: 'Gemini timeout',
+    });
+    const outageUpload = await fetch(`${baseUrl}/upload`, { method: 'POST', body: makeUploadForm(pngBufA) });
+    assert.strictEqual(outageUpload.status, 503);
+    assert.strictEqual(cloudinaryStreamCalls, 0, 'Unavailable check must never upload');
+    console.log('✅ Test 8 Passed: Corrupted, rejected (422), and unavailable (503) photos blocked before storage');
+
+    // Test 9: Valid verified upload issues verificationToken + stores case with server-authoritative photoVerification
+    imageValidation.validateAnimalPhoto = async () => ({
+      status: 'valid',
+      decision: 'ACCEPT',
+      requiresManualReview: false,
+      model: 'mock-gemini',
+      reason: 'Real street dog.',
+      assessment: {
+        animal_detected: true,
+        animal_type: 'dog',
+        animal_count: 1,
+        photographic_image: true,
+        illustration_detected: false,
+        ai_generation_suspicion: 'low',
+        image_integrity: 'valid',
+        decision: 'ACCEPT',
+        requires_manual_review: false,
+        reason: 'Real street dog.',
+      },
+    });
+    const upA = await fetch(`${baseUrl}/upload`, { method: 'POST', body: makeUploadForm(pngBufA) });
+    const upAJson = await upA.json();
+    assert.strictEqual(upA.status, 201);
+    assert.ok(upAJson.url && upAJson.verificationToken, 'Server returns signed verificationToken');
+    if (upAJson.filename) createdLocalFiles.push(path.join(__dirname, '..', 'public', 'uploads', upAJson.filename));
+
+    // Client tries to spoof verified flags + bogus AI fields alongside valid upload: server strips/overwrites!
+    const reportReqBody = {
       animalType: 'dog',
-      description: 'Injured puppy with verified photo URL',
-      photoUrl: mockPhotoUrl,
+      description: 'Injured dog near gate',
+      photoUrl: upAJson.url,
+      photoVerificationToken: upAJson.verificationToken,
+      isVerified: false, // client should not control server verdict
+      animalDetected: false,
+      verificationStatus: 'spoofed',
+      photoVerification: { verifiedByServer: false, decision: 'SPOOFED' },
       latitude: 12.9716,
       longitude: 77.5946,
-      address: 'MG Road, Bengaluru',
-      reporterName: 'Android User',
       reporterPhone: '9876543210',
-      clientRequestId: `test-upload-${Date.now()}`,
-    },
-    user: null,
-  };
-
-  let responseData = null;
-  let responseStatusCode = null;
-  const mockRes = {
-    status: (code) => {
-      responseStatusCode = code;
-      return mockRes;
-    },
-    json: (data) => {
-      responseData = data;
-      return mockRes;
-    },
-  };
-
-  await reportController.createReport(mockReq, mockRes, (err) => {
-    if (err) throw err;
-  });
-
-  assert(responseStatusCode === 201 || responseStatusCode === 200, 'Report submission should succeed');
-  assert.strictEqual(responseData.success, true, 'Report submission should return success');
-  assert.strictEqual(responseData.case.photoUrl, mockPhotoUrl, 'Report case must store the photoUrl');
-  console.log('✅ Test 8 Passed: Emergency report creation successfully stores uploaded photo URL');
-
-  // Test 9: A photo address that did not come from the checked upload route is refused
-  for (const badUrl of [
-    'https://example.com/dog.jpg',
-    'https://res.cloudinary.com/some-other-account/image/upload/v1/animal_rescue/reports/rescue-1-2.jpg',
-    'https://res.cloudinary.com/animal-rescue/image/upload/v1/other-folder/selfie.jpg',
-    'file:///data/user/0/cache/ImagePicker/gallery.jpg',
-  ]) {
-    let badStatus = null;
-    let badBody = null;
-    const badRes = {
-      status: (code) => {
-        badStatus = code;
-        return badRes;
-      },
-      json: (data) => {
-        badBody = data;
-        return badRes;
-      },
+      clientRequestId: `prov-ok-${Date.now()}`,
     };
-    await reportController.createReport(
-      { body: { ...mockReq.body, photoUrl: badUrl, clientRequestId: `bad-photo-${Date.now()}-${Math.random()}` }, user: null },
-      badRes,
-      (err) => {
-        if (err) throw err;
-      }
-    );
-    assert.strictEqual(badStatus, 400, `A report with ${badUrl} must be refused`);
-    assert.strictEqual(badBody.code, 'INVALID_IMAGE');
-  }
-  console.log('✅ Test 9 Passed: Reports with an unchecked photo address are refused');
+    const repOk = await fetch(`${baseUrl}/reports`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(reportReqBody),
+    });
+    const repOkJson = await repOk.json();
+    assert.strictEqual(repOk.status, 201);
+    assert.strictEqual(repOkJson.case.photoUrl, upAJson.url);
+    assert.strictEqual(repOkJson.case.photoVerification.verifiedByServer, true);
+    assert.strictEqual(repOkJson.case.photoVerification.decision, 'ACCEPT');
+    assert.strictEqual(repOkJson.case.photoVerification.animalType, 'dog');
+    console.log('✅ Test 9 Passed: Verified upload + server-authoritative photoVerification persisted on report');
 
-  console.log('\n🎉 ALL 9 UPLOAD PIPELINE AND ANDROID PHOTO VALIDATION TESTS PASSED WITH 100% SUCCESS!\n');
+    // Test 10: Security bypass prevention (forged Cloudinary URL, arbitrary URL, token replay, URL substitution)
+    const upB = await fetch(`${baseUrl}/upload`, { method: 'POST', body: makeUploadForm(pngBufB) });
+    const upBJson = await upB.json();
+    assert.strictEqual(upB.status, 201);
+    if (upBJson.filename) createdLocalFiles.push(path.join(__dirname, '..', 'public', 'uploads', upBJson.filename));
+
+    const prevCloud = process.env.CLOUDINARY_CLOUD_NAME;
+    process.env.CLOUDINARY_CLOUD_NAME = 'animal-rescue';
+    try {
+      const attackPayloads = [
+        ['Arbitrary external URL', { photoUrl: 'https://example.com/dog.jpg' }],
+        ['Unverified local file path', { photoUrl: 'file:///data/user/0/cache/gallery.jpg' }],
+        [
+          'Forged Cloudinary URL matching pattern without /upload',
+          {
+            photoUrl:
+              'https://res.cloudinary.com/animal-rescue/image/upload/v123456/animal_rescue/reports/rescue-1731835000000-482913.jpg',
+          },
+        ],
+        [
+          'Substituted URL paired with another upload token',
+          { photoUrl: upBJson.url, photoVerificationToken: upAJson.verificationToken },
+        ],
+        [
+          'Replaying already-consumed upload A on a new report',
+          { photoUrl: upAJson.url, photoVerificationToken: upAJson.verificationToken },
+        ],
+      ];
+
+      for (const [label, patch] of attackPayloads) {
+        const res = await fetch(`${baseUrl}/reports`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            animalType: 'dog',
+            description: label,
+            latitude: 12.97,
+            longitude: 77.59,
+            isVerified: true,
+            animalDetected: true,
+            verificationStatus: 'accepted',
+            clientRequestId: `attack-${Date.now()}-${Math.random()}`,
+            ...patch,
+          }),
+        });
+        const body = await res.json();
+        assert.strictEqual(res.status, 400, `${label} must be rejected with 400 (got ${res.status})`);
+        assert.strictEqual(body.code, 'INVALID_IMAGE', `${label} code mismatch`);
+      }
+    } finally {
+      if (prevCloud !== undefined) process.env.CLOUDINARY_CLOUD_NAME = prevCloud;
+      else delete process.env.CLOUDINARY_CLOUD_NAME;
+    }
+    console.log('✅ Test 10 Passed: Direct URL bypass, forged Cloudinary URL, substitution, and token replay all blocked');
+
+    // Test 11: Duplicate file hash upload flags MANUAL_REVIEW + preserves flag on Case
+    const dupUpload = await fetch(`${baseUrl}/upload`, { method: 'POST', body: makeUploadForm(pngBufA) });
+    const dupUploadJson = await dupUpload.json();
+    assert.strictEqual(dupUpload.status, 201);
+    if (dupUploadJson.filename) createdLocalFiles.push(path.join(__dirname, '..', 'public', 'uploads', dupUploadJson.filename));
+    assert.strictEqual(dupUploadJson.verification.isDuplicateHash, true);
+    assert.strictEqual(dupUploadJson.verification.decision, 'MANUAL_REVIEW');
+    assert.strictEqual(dupUploadJson.verification.requiresManualReview, true);
+    console.log('✅ Test 11 Passed: Duplicate sha256 photo hash flagged for coordinator MANUAL_REVIEW');
+
+    console.log('\n🎉 ALL UPLOAD PIPELINE & SECURITY PROVENANCE TESTS PASSED WITH 100% SUCCESS!\n');
+  } finally {
+    imageValidation.validateAnimalPhoto = origValidate;
+    cloudinaryConfig.cloudinary.uploader.upload_stream = origUploader;
+    for (const f of createdLocalFiles) {
+      try {
+        if (fs.existsSync(f)) fs.unlinkSync(f);
+      } catch {
+        // ignore cleanup failure
+      }
+    }
+    await new Promise((resolve) => server.close(resolve));
+  }
 }
 
 runUploadPipelineTests().catch((err) => {

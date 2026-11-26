@@ -275,12 +275,14 @@ async function run() {
 
     // The animal-photo check calls Google Gemini, so the tests replace it with a fixed answer
     const imageValidation = require('../src/services/imageValidationService');
+    const { createValidPng } = require('./helpers/imageFixtures');
+    const validPngBuffer = createValidPng();
     let checkerAnswer = { status: 'valid' };
     imageValidation.validateAnimalPhoto = async () => checkerAnswer;
 
     const photoForm = (type = 'image/png', name = 'test.png') => {
       const form = new FormData();
-      form.append('photo', new Blob([Buffer.from('fake-image-bytes')], { type }), name);
+      form.append('photo', new Blob([validPngBuffer], { type }), name);
       return form;
     };
     const uploadsDir = path.join(__dirname, '..', 'public', 'uploads');
