@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef, useCallback, memo } from 'react';
+import React, { useState, useEffect, useRef, useCallback, useMemo, memo } from 'react';
 import {
   View,
   Text,
@@ -11,46 +11,41 @@ import {
 import { colors, fonts } from '../theme';
 import { rs } from '../responsive';
 import {
-  isValidCoordinate,
   sanitizeCoordinate,
-  calculateRegion,
   getDistanceKm,
   formatFriendlyDistance,
-  formatDistance,
-  DEFAULT_BENGALURU_COORDINATES,
 } from '../utils/coordinates';
+import { buildMapLibreHtml } from '../utils/mapLibreHtml';
 
-// Dynamically import react-native-maps to support web / environments without native map binaries
-let MapView = null;
-let Marker = null;
-let PROVIDER_GOOGLE = null;
-
-try {
-  const Maps = require('react-native-maps');
-  MapView = Maps.default || Maps;
-  Marker = Maps.Marker;
-  PROVIDER_GOOGLE = Maps.PROVIDER_GOOGLE;
-} catch (e) {
-  // Gracefully fallback on environments without react-native-maps binaries
+// Safely load WebView only on native mobile platforms (react-native-webview does not support web)
+let WebViewComponent = null;
+if (Platform.OS !== 'web') {
+  try {
+    const mod = require('react-native-webview');
+    WebViewComponent = mod.WebView || mod.default || null;
+  } catch (e) {
+    WebViewComponent = null;
+  }
 }
 
-// Safely detect Expo Go environment (Expo Go lacks native AndroidManifest Google Maps API key)
-let isExpoGo = false;
-try {
-  const Constants = require('expo-constants').default || require('expo-constants');
-  isExpoGo =
-    Constants?.appOwnership === 'expo' ||
-    Constants?.executionEnvironment === 'storeClient';
-} catch (e) {
-  isExpoGo = false;
-}
+const MAP_LOAD_TIMEOUT_MS = 12000;
 
-const GOOGLE_MAPS_API_KEY = process.env.EXPO_PUBLIC_GOOGLE_MAPS_API_KEY || '';
-const hasGoogleMapsKey = Boolean(GOOGLE_MAPS_API_KEY && GOOGLE_MAPS_API_KEY.trim());
+/**
+ * Builds an OS-native or open web map URL without Google Maps Platform keys.
+ */
+function buildExternalMapUrl(coord, label) {
+  const encodedLabel = encodeURIComponent(label);
+  return Platform.select({
+    ios: `maps:0,0?q=${encodedLabel}@${coord.latitude},${coord.longitude}`,
+    android: `geo:0,0?q=${coord.latitude},${coord.longitude}(${encodedLabel})`,
+    default: `https://www.openstreetmap.org/?mlat=${coord.latitude}&mlon=${coord.longitude}#map=16/${coord.latitude}/${coord.longitude}`,
+  });
+}
 
 /**
  * Interactive Rescue Map View
- * Displays Case Emergency Location and Live Responder Movement with camera controls and fallback resilience.
+ * Displays Case Emergency Location and Live Responder Movement using MapLibre GL JS + OpenFreeMap
+ * inside react-native-webview, with resilient offline/web fallback cards and OS map navigation.
  */
 function RescueMapView({
   caseLocation,
@@ -62,138 +57,147 @@ function RescueMapView({
   isRescuer = false,
   style,
 }) {
-  const mapRef = useRef(null);
-  const userPannedRef = useRef(false);
+  const webViewRef = useRef(null);
   const [mapReady, setMapReady] = useState(false);
   const [mapError, setMapError] = useState(false);
+  const [retryNonce, setRetryNonce] = useState(0);
 
-  // Sanitized coordinates (internal logic preserved)
-  const validCaseCoord = sanitizeCoordinate(caseLocation);
-  const validResponderCoord = sanitizeCoordinate(responderLocation);
+  // Sanitized coordinates
+  const validCaseCoord = useMemo(
+    () => sanitizeCoordinate(caseLocation),
+    [caseLocation?.latitude, caseLocation?.longitude]
+  );
+  const validResponderCoord = useMemo(
+    () => sanitizeCoordinate(responderLocation),
+    [responderLocation?.latitude, responderLocation?.longitude]
+  );
 
-  // Compute distance between responder and case
-  const distanceKm =
-    validCaseCoord && validResponderCoord
-      ? getDistanceKm(
-          validResponderCoord.latitude,
-          validResponderCoord.longitude,
-          validCaseCoord.latitude,
-          validCaseCoord.longitude
-        )
-      : null;
+  // Compute straight-line Haversine distance between responder and case
+  const distanceKm = useMemo(() => {
+    if (!validCaseCoord || !validResponderCoord) return null;
+    return getDistanceKm(
+      validResponderCoord.latitude,
+      validResponderCoord.longitude,
+      validCaseCoord.latitude,
+      validCaseCoord.longitude
+    );
+  }, [validCaseCoord, validResponderCoord]);
 
   // Active tracking statuses
   const isConcluded = ['completed', 'cancelled'].includes(caseStatus);
   const isArrived =
     ['reached_location', 'animal_picked_up', 'at_shelter', 'completed'].includes(caseStatus) ||
     (distanceKm !== null && distanceKm <= 0.03);
-  const isTrackingActive =
-    !isConcluded && ['accepted', 'on_the_way', 'reached_location', 'animal_picked_up'].includes(caseStatus);
 
   const friendlyDistance = formatFriendlyDistance(distanceKm, isArrived);
 
-  // Initial target region
-  const initialRegion =
-    calculateRegion(validCaseCoord, validResponderCoord) || {
-      ...DEFAULT_BENGALURU_COORDINATES,
-      latitudeDelta: 0.05,
-      longitudeDelta: 0.05,
-    };
+  const caseTitle = "🐾 Animal's Reported Location";
+  const caseDesc = caseLocation?.address || 'This is where the animal was reported.';
+  const responderTitle = isRescuer ? '🚑 Your Live Location' : `🚑 ${rescuerName || "Rescuer's Live Location"}`;
+  const responderDesc = isArrived
+    ? "The rescuer is now at the animal's reported location."
+    : friendlyDistance || 'Rescuer on the way';
 
-  /**
-   * Smoothly fits the camera to show both the emergency marker and responder marker
-   */
-  const fitCameraToMarkers = useCallback(
-    (animated = true) => {
-      if (!mapRef.current) return;
-
-      const coordsToFit = [];
-      if (validCaseCoord) coordsToFit.push(validCaseCoord);
-      if (validResponderCoord) coordsToFit.push(validResponderCoord);
-
-      if (coordsToFit.length === 2) {
-        try {
-          mapRef.current.fitToCoordinates(coordsToFit, {
-            edgePadding: { top: 70, right: 60, bottom: 70, left: 60 },
-            animated,
-          });
-        } catch (e) {
-          const region = calculateRegion(validCaseCoord, validResponderCoord);
-          if (region) mapRef.current.animateToRegion(region, animated ? 600 : 0);
-        }
-      } else if (coordsToFit.length === 1) {
-        const single = coordsToFit[0];
-        mapRef.current.animateToRegion(
-          {
-            latitude: single.latitude,
-            longitude: single.longitude,
-            latitudeDelta: 0.012,
-            longitudeDelta: 0.012,
-          },
-          animated ? 600 : 0
-        );
-      }
-    },
-    [validCaseCoord, validResponderCoord]
+  const latestMapPayload = useMemo(
+    () => ({
+      caseCoord: validCaseCoord,
+      responderCoord: validResponderCoord,
+      caseTitle,
+      caseDesc,
+      responderTitle,
+      responderDesc,
+    }),
+    [validCaseCoord, validResponderCoord, caseTitle, caseDesc, responderTitle, responderDesc]
   );
 
-  // Fit camera when map becomes ready
+  const isInteractiveMapSupported =
+    Platform.OS !== 'web' &&
+    WebViewComponent !== null &&
+    !mapError &&
+    Boolean(validCaseCoord || validResponderCoord);
+
+  // Snapshot initial payload when mounting WebView or retrying so live updates never reload WebView
+  const initialMapPayloadRef = useRef(null);
+  const mapHtml = useMemo(() => {
+    initialMapPayloadRef.current = latestMapPayload;
+    return buildMapLibreHtml({
+      mode: 'tracking',
+      initialState: initialMapPayloadRef.current,
+    });
+  }, [retryNonce, isInteractiveMapSupported]);
+
+  const injectMapCall = useCallback((method, arg) => {
+    if (!webViewRef.current) return;
+    const serialized = arg !== undefined ? JSON.stringify(arg) : '';
+    const script = `window.__pawSOS && window.__pawSOS.${method}(${serialized}); true;`;
+    webViewRef.current.injectJavaScript(script);
+  }, []);
+
+  // Guard against hung style/tile fetch when offline or behind captive portals
   useEffect(() => {
-    if (mapReady) {
-      fitCameraToMarkers(false);
-    }
-  }, [mapReady, fitCameraToMarkers]);
+    if (!isInteractiveMapSupported || mapReady) return undefined;
+    const timer = setTimeout(() => {
+      setMapError(true);
+    }, MAP_LOAD_TIMEOUT_MS);
+    return () => clearTimeout(timer);
+  }, [isInteractiveMapSupported, mapReady, retryNonce]);
 
-  // Handle incoming responder location updates
+  // Push live coordinate/label updates directly into MapLibre GL JS without reloading WebView
   useEffect(() => {
-    if (!validResponderCoord || !mapReady) return;
+    if (!mapReady || !isInteractiveMapSupported) return;
+    injectMapCall('updateState', latestMapPayload);
+  }, [mapReady, isInteractiveMapSupported, latestMapPayload, injectMapCall]);
 
-    if (!userPannedRef.current) {
-      fitCameraToMarkers(true);
-    }
-  }, [validResponderCoord?.latitude, validResponderCoord?.longitude, mapReady, fitCameraToMarkers]);
+  const handleWebViewMessage = useCallback(
+    (event) => {
+      try {
+        const msg = JSON.parse(event?.nativeEvent?.data || '{}');
+        if (msg.type === 'mapReady') {
+          setMapReady(true);
+          setMapError(false);
+          injectMapCall('updateState', latestMapPayload);
+        } else if (msg.type === 'mapError') {
+          setMapError(true);
+        }
+      } catch (e) {
+        // Ignore malformed bridge payloads
+      }
+    },
+    [injectMapCall, latestMapPayload]
+  );
 
-  const handleRecenter = () => {
-    userPannedRef.current = false;
-    fitCameraToMarkers(true);
-  };
+  const handleRecenter = useCallback(() => {
+    injectMapCall('center');
+  }, [injectMapCall]);
 
-  /**
-   * Section 8: Clearly separated Google Maps actions
-   */
-  // Open strictly Animal's Location in external Google Maps
+  const handleFocusAnimal = useCallback(() => {
+    injectMapCall('focusAnimal');
+  }, [injectMapCall]);
+
+  const handleFocusRescuer = useCallback(() => {
+    injectMapCall('focusRescuer');
+  }, [injectMapCall]);
+
+  const handleRetryMap = useCallback(() => {
+    initialMapPayloadRef.current = latestMapPayload;
+    setMapReady(false);
+    setMapError(false);
+    setRetryNonce((n) => n + 1);
+  }, [latestMapPayload]);
+
+  // Open strictly Animal's Location in device default Maps app
   const openAnimalLocationInMaps = () => {
     if (!validCaseCoord) return;
-    const label = encodeURIComponent(`Animal's Reported Location (${animalType})`);
-    const url = Platform.select({
-      ios: `maps:0,0?q=${label}@${validCaseCoord.latitude},${validCaseCoord.longitude}`,
-      android: `geo:0,0?q=${validCaseCoord.latitude},${validCaseCoord.longitude}(${label})`,
-      default: `https://www.google.com/maps/search/?api=1&query=${validCaseCoord.latitude},${validCaseCoord.longitude}`,
-    });
+    const url = buildExternalMapUrl(validCaseCoord, `Animal's Reported Location (${animalType})`);
     Linking.openURL(url).catch((err) => console.log('Could not open animal map:', err));
   };
 
-  // Open strictly Rescuer's Location in external Google Maps
+  // Open strictly Rescuer's Location in device default Maps app
   const openRescuerLocationInMaps = () => {
     if (!validResponderCoord) return;
-    const label = encodeURIComponent(
-      isRescuer ? 'My Rescuer Location' : `Rescuer Location: ${rescuerName || 'Responder'}`
-    );
-    const url = Platform.select({
-      ios: `maps:0,0?q=${label}@${validResponderCoord.latitude},${validResponderCoord.longitude}`,
-      android: `geo:0,0?q=${validResponderCoord.latitude},${validResponderCoord.longitude}(${label})`,
-      default: `https://www.google.com/maps/search/?api=1&query=${validResponderCoord.latitude},${validResponderCoord.longitude}`,
-    });
+    const label = isRescuer ? 'My Rescuer Location' : `Rescuer Location: ${rescuerName || 'Responder'}`;
+    const url = buildExternalMapUrl(validResponderCoord, label);
     Linking.openURL(url).catch((err) => console.log('Could not open rescuer map:', err));
-  };
-
-  // Alias for backward compatibility
-  const openExternalMaps = () => {
-    if (validCaseCoord) {
-      openAnimalLocationInMaps();
-    } else if (validResponderCoord) {
-      openRescuerLocationInMaps();
-    }
   };
 
   // ---------------------------------------------------------------------------
@@ -212,22 +216,15 @@ function RescueMapView({
   }
 
   // ---------------------------------------------------------------------------
-  // Web / Error / Native Fallback Card (Resilient Citizen View)
+  // Web / Offline / Error Fallback Card (Resilient View)
   // ---------------------------------------------------------------------------
-  const isNativeMapSupported =
-    Platform.OS !== 'web' &&
-    MapView !== null &&
-    !mapError &&
-    hasGoogleMapsKey &&
-    !(Platform.OS === 'android' && isExpoGo);
-
-  if (!isNativeMapSupported) {
+  if (!isInteractiveMapSupported) {
     const rescuerHumanLocation =
       responderLocation?.address || 'Your rescuer is currently near the reported location.';
 
     return (
       <View style={[styles.container, styles.fallbackContainer, style]}>
-        {/* Header bar: Simple, non-technical status indicator */}
+        {/* Header bar: Simple status and distance indicator */}
         <View style={styles.fallbackHeader}>
           <View style={styles.badgeRow}>
             <View
@@ -251,28 +248,41 @@ function RescueMapView({
           ) : null}
         </View>
 
-        {/* 1. Animal's Reported Location Section */}
-        <View style={styles.locationSectionCard}>
-          <View style={styles.sectionHeaderRow}>
-            <Text style={styles.sectionEmoji}>📍</Text>
-            <View style={styles.sectionHeaderTexts}>
-              <Text style={styles.sectionTitle}>Animal's Location</Text>
-              <Text style={styles.addressText}>
-                {caseLocation?.address || 'Reported Location, Bengaluru'}
-              </Text>
-              <Text style={styles.locationHelpText}>This is where the animal was reported.</Text>
-            </View>
-          </View>
-          <TouchableOpacity
-            style={styles.actionBtnSecondary}
-            onPress={openAnimalLocationInMaps}
-            activeOpacity={0.8}
-          >
-            <Text style={styles.actionBtnSecondaryText}>
-              🗺️ Open Animal's Location in Google Maps
+        {Platform.OS !== 'web' && mapError ? (
+          <View style={styles.offlineBanner}>
+            <Text style={styles.offlineBannerText}>
+              Interactive map unavailable offline or while tiles are blocked. Live details remain active below.
             </Text>
-          </TouchableOpacity>
-        </View>
+            <TouchableOpacity style={styles.retryMapBtn} onPress={handleRetryMap} activeOpacity={0.8}>
+              <Text style={styles.retryMapBtnText}>↻ Retry Map</Text>
+            </TouchableOpacity>
+          </View>
+        ) : null}
+
+        {/* 1. Animal's Reported Location Section */}
+        {validCaseCoord ? (
+          <View style={styles.locationSectionCard}>
+            <View style={styles.sectionHeaderRow}>
+              <Text style={styles.sectionEmoji}>📍</Text>
+              <View style={styles.sectionHeaderTexts}>
+                <Text style={styles.sectionTitle}>Animal's Location</Text>
+                <Text style={styles.addressText}>
+                  {caseLocation?.address || 'Reported Location, Bengaluru'}
+                </Text>
+                <Text style={styles.locationHelpText}>This is where the animal was reported.</Text>
+              </View>
+            </View>
+            <TouchableOpacity
+              style={styles.actionBtnSecondary}
+              onPress={openAnimalLocationInMaps}
+              activeOpacity={0.8}
+            >
+              <Text style={styles.actionBtnSecondaryText}>
+                🗺️ Open Animal's Location in Maps
+              </Text>
+            </TouchableOpacity>
+          </View>
+        ) : null}
 
         {/* 2. Rescuer's Current Location Section */}
         {validResponderCoord ? (
@@ -307,7 +317,7 @@ function RescueMapView({
               activeOpacity={0.8}
             >
               <Text style={styles.actionBtnPrimaryText}>
-                🧭 Open Rescuer's Location in Google Maps
+                🧭 Open Rescuer's Location in Maps
               </Text>
             </TouchableOpacity>
           </View>
@@ -336,121 +346,123 @@ function RescueMapView({
   }
 
   // ---------------------------------------------------------------------------
-  // Native Interactive Google Maps View
+  // Interactive MapLibre GL JS + OpenFreeMap WebView Map
   // ---------------------------------------------------------------------------
+  const NativeWebView = WebViewComponent;
+
   return (
     <View style={[styles.container, style]}>
-      <MapView
-        ref={mapRef}
-        provider={PROVIDER_GOOGLE}
-        style={styles.map}
-        initialRegion={initialRegion}
-        showsUserLocation={false}
-        showsMyLocationButton={false}
-        showsCompass={true}
-        onMapReady={() => setMapReady(true)}
-        onError={() => setMapError(true)}
-        onTouchStart={() => {
-          userPannedRef.current = true;
-        }}
-        onPanDrag={() => {
-          userPannedRef.current = true;
-        }}
-      >
-        {/* Fixed Animal Emergency Location Marker */}
-        {validCaseCoord && (
-          <Marker
-            coordinate={validCaseCoord}
-            title="🐕 Animal's Reported Location"
-            description={caseLocation?.address || 'This is where the animal was reported.'}
-            anchor={{ x: 0.5, y: 1.0 }}
-          >
-            <View style={styles.emergencyPin}>
-              <Text style={styles.emergencyPinIcon}>🐾</Text>
-              <View style={styles.pinArrow} />
-            </View>
-          </Marker>
-        )}
-
-        {/* Live Responder Marker */}
-        {validResponderCoord && (
-          <Marker
-            coordinate={validResponderCoord}
-            title="🚑 Rescuer's Live Location"
-            description={
-              isArrived
-                ? "The rescuer is now at the animal's reported location."
-                : (friendlyDistance || 'Rescuer on the way')
+      <View style={styles.mapViewport}>
+        <NativeWebView
+          ref={webViewRef}
+          key={retryNonce}
+          source={{ html: mapHtml, baseUrl: 'https://tiles.openfreemap.org' }}
+          originWhitelist={['*']}
+          style={styles.map}
+          javaScriptEnabled={true}
+          domStorageEnabled={true}
+          mixedContentMode="compatibility"
+          androidLayerType="hardware"
+          nestedScrollEnabled={true}
+          scrollEnabled={false}
+          showsVerticalScrollIndicator={false}
+          showsHorizontalScrollIndicator={false}
+          onMessage={handleWebViewMessage}
+          onError={() => setMapError(true)}
+          onHttpError={(e) => {
+            if (!mapReady && (e?.nativeEvent?.statusCode || 0) >= 400) {
+              setMapError(true);
             }
-            anchor={{ x: 0.5, y: 1.0 }}
-          >
-            <View style={styles.responderPin}>
-              <Text style={styles.responderPinIcon}>🚑</Text>
-              <View style={[styles.pinArrow, { borderTopColor: colors.forest }]} />
-            </View>
-          </Marker>
-        )}
-      </MapView>
+          }}
+          onRenderProcessGone={() => setMapError(true)}
+        />
 
-      {/* Top Overlay: Simple Status & Distance Pill */}
-      <View style={styles.topOverlay}>
-        <View style={styles.statusPill}>
-          <View
-            style={[
-              styles.statusDot,
-              { backgroundColor: isConcluded ? colors.ink : isLiveConnected ? '#4CAF50' : '#FF9800' },
-            ]}
-          />
-          <Text style={styles.statusPillText}>
-            {isConcluded
-              ? 'Rescue Completed'
-              : isLiveConnected
-              ? 'Live Tracking'
-              : 'Updating Location'}
-          </Text>
+        {/* Top Overlay: Simple Status & Distance Pill */}
+        <View style={styles.topOverlay} pointerEvents="box-none">
+          <View style={styles.statusPill}>
+            <View
+              style={[
+                styles.statusDot,
+                { backgroundColor: isConcluded ? colors.ink : isLiveConnected ? '#4CAF50' : '#FF9800' },
+              ]}
+            />
+            <Text style={styles.statusPillText}>
+              {isConcluded
+                ? 'Rescue Completed'
+                : isLiveConnected
+                ? 'Live Tracking'
+                : 'Updating Location'}
+            </Text>
+          </View>
+
+          {friendlyDistance ? (
+            <View style={styles.distancePill}>
+              <Text style={styles.distancePillText}>📍 {friendlyDistance}</Text>
+            </View>
+          ) : !isConcluded ? (
+            <View style={styles.waitingPill}>
+              <Text style={styles.waitingPillText}>🔍 Finding a Rescuer...</Text>
+            </View>
+          ) : null}
         </View>
 
-        {friendlyDistance ? (
-          <View style={styles.distancePill}>
-            <Text style={styles.distancePillText}>📍 {friendlyDistance}</Text>
-          </View>
-        ) : !isConcluded ? (
-          <View style={styles.waitingPill}>
-            <Text style={styles.waitingPillText}>🔍 Finding a Rescuer...</Text>
+        {/* Bottom On-Map Controls: Center & Marker Focus */}
+        <View style={styles.bottomControls} pointerEvents="box-none">
+          <TouchableOpacity style={styles.floatingBtn} onPress={handleRecenter} activeOpacity={0.85}>
+            <Text style={styles.floatingBtnIcon}>🎯</Text>
+            <Text style={styles.floatingBtnText}>Center</Text>
+          </TouchableOpacity>
+
+          {validCaseCoord ? (
+            <TouchableOpacity style={styles.floatingBtn} onPress={handleFocusAnimal} activeOpacity={0.85}>
+              <Text style={styles.floatingBtnIcon}>🐾</Text>
+              <Text style={styles.floatingBtnText}>Animal</Text>
+            </TouchableOpacity>
+          ) : null}
+
+          {validResponderCoord ? (
+            <TouchableOpacity
+              style={[styles.floatingBtn, styles.mapsExternalBtn]}
+              onPress={handleFocusRescuer}
+              activeOpacity={0.85}
+            >
+              <Text style={styles.floatingBtnIcon}>🚑</Text>
+              <Text style={[styles.floatingBtnText, { color: '#FFFFFF' }]}>Rescuer</Text>
+            </TouchableOpacity>
+          ) : null}
+        </View>
+
+        {/* Loading Overlay */}
+        {!mapReady ? (
+          <View style={styles.loadingOverlay}>
+            <ActivityIndicator size="small" color={colors.forest} />
+            <Text style={styles.loadingOverlayText}>Loading Map...</Text>
           </View>
         ) : null}
       </View>
 
-      {/* Bottom Floating Controls with Clear Action Identity */}
-      <View style={styles.bottomControls}>
-        <TouchableOpacity style={styles.floatingBtn} onPress={handleRecenter}>
-          <Text style={styles.floatingBtnIcon}>🎯</Text>
-          <Text style={styles.floatingBtnText}>Center</Text>
-        </TouchableOpacity>
-
-        <TouchableOpacity style={styles.floatingBtn} onPress={openAnimalLocationInMaps}>
-          <Text style={styles.floatingBtnIcon}>🐕</Text>
-          <Text style={styles.floatingBtnText}>Animal</Text>
-        </TouchableOpacity>
-
-        {validResponderCoord && (
+      {/* External OS Navigation Buttons */}
+      <View style={styles.externalActionsBar}>
+        {validCaseCoord ? (
           <TouchableOpacity
-            style={[styles.floatingBtn, styles.mapsExternalBtn]}
-            onPress={openRescuerLocationInMaps}
+            style={[styles.externalActionBtn, styles.actionBtnSecondary]}
+            onPress={openAnimalLocationInMaps}
+            activeOpacity={0.8}
           >
-            <Text style={styles.floatingBtnIcon}>🚑</Text>
-            <Text style={[styles.floatingBtnText, { color: '#FFFFFF' }]}>Rescuer</Text>
+            <Text style={styles.actionBtnSecondaryText}>🗺️ Navigate to Animal</Text>
           </TouchableOpacity>
-        )}
-      </View>
+        ) : null}
 
-      {/* Loading Overlay */}
-      {!mapReady && (
-        <View style={styles.loadingOverlay}>
-          <ActivityIndicator size="small" color={colors.forest} />
-          <Text style={styles.loadingOverlayText}>Initializing Map...</Text>
-        </View>
-      )}
+        {validResponderCoord ? (
+          <TouchableOpacity
+            style={[styles.externalActionBtn, styles.actionBtnPrimary]}
+            onPress={openRescuerLocationInMaps}
+            activeOpacity={0.8}
+          >
+            <Text style={styles.actionBtnPrimaryText}>🧭 Rescuer in Maps</Text>
+          </TouchableOpacity>
+        ) : null}
+      </View>
     </View>
   );
 }
@@ -465,9 +477,29 @@ const styles = StyleSheet.create({
     marginBottom: 24,
     position: 'relative',
   },
-  map: {
-    height: 280,
+  mapViewport: {
+    height: 290,
     width: '100%',
+    position: 'relative',
+    backgroundColor: '#EEF3EE',
+  },
+  map: {
+    flex: 1,
+    width: '100%',
+    backgroundColor: 'transparent',
+  },
+  externalActionsBar: {
+    flexDirection: 'row',
+    gap: 8,
+    padding: 10,
+    backgroundColor: '#FAFAF7',
+    borderTopWidth: 1,
+    borderTopColor: colors.border,
+  },
+  externalActionBtn: {
+    flex: 1,
+    paddingVertical: 9,
+    paddingHorizontal: 10,
   },
   // ---------------------------------------------------------------------------
   // Empty State Styles
@@ -495,7 +527,7 @@ const styles = StyleSheet.create({
     lineHeight: rs(18),
   },
   // ---------------------------------------------------------------------------
-  // Resilient Fallback Card Styles (Simplified Citizen View)
+  // Resilient Fallback Card Styles
   // ---------------------------------------------------------------------------
   fallbackContainer: {
     padding: 16,
@@ -508,6 +540,36 @@ const styles = StyleSheet.create({
     marginBottom: 14,
     flexWrap: 'wrap',
     gap: 8,
+  },
+  offlineBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 10,
+    backgroundColor: '#FFF5E5',
+    borderWidth: 1,
+    borderColor: '#F0D5A8',
+    borderRadius: 12,
+    paddingVertical: 8,
+    paddingHorizontal: 12,
+    marginBottom: 12,
+  },
+  offlineBannerText: {
+    flex: 1,
+    fontSize: rs(12),
+    color: colors.ink,
+    lineHeight: rs(16),
+  },
+  retryMapBtn: {
+    backgroundColor: colors.forest,
+    paddingVertical: 6,
+    paddingHorizontal: 10,
+    borderRadius: 10,
+  },
+  retryMapBtnText: {
+    color: '#FFFFFF',
+    fontSize: rs(11),
+    fontWeight: '700',
   },
   badgeRow: {
     flexDirection: 'row',
@@ -542,7 +604,6 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     color: colors.forest,
   },
-  // Location Section Cards
   locationSectionCard: {
     backgroundColor: '#FFFFFF',
     borderWidth: 1,
@@ -623,7 +684,6 @@ const styles = StyleSheet.create({
     color: colors.muted,
     marginTop: 3,
   },
-  // Buttons
   actionBtnSecondary: {
     backgroundColor: '#EBF3EF',
     paddingVertical: 10,
@@ -636,8 +696,9 @@ const styles = StyleSheet.create({
   },
   actionBtnSecondaryText: {
     color: colors.forest,
-    fontSize: rs(13),
+    fontSize: rs(12),
     fontWeight: '700',
+    textAlign: 'center',
   },
   actionBtnPrimary: {
     backgroundColor: colors.forest,
@@ -649,64 +710,12 @@ const styles = StyleSheet.create({
   },
   actionBtnPrimaryText: {
     color: '#FFFFFF',
-    fontSize: rs(13),
+    fontSize: rs(12),
     fontWeight: '700',
+    textAlign: 'center',
   },
   // ---------------------------------------------------------------------------
-  // Custom Pins
-  // ---------------------------------------------------------------------------
-  emergencyPin: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    backgroundColor: '#D94B42',
-    borderWidth: 2,
-    borderColor: '#FFFFFF',
-    justifyContent: 'center',
-    alignItems: 'center',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.25,
-    shadowRadius: 3,
-    elevation: 4,
-  },
-  emergencyPinIcon: {
-    fontSize: rs(16),
-  },
-  responderPin: {
-    width: 38,
-    height: 38,
-    borderRadius: 19,
-    backgroundColor: colors.forest,
-    borderWidth: 2,
-    borderColor: '#FFFFFF',
-    justifyContent: 'center',
-    alignItems: 'center',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.3,
-    shadowRadius: 4,
-    elevation: 5,
-  },
-  responderPinIcon: {
-    fontSize: rs(18),
-  },
-  pinArrow: {
-    width: 0,
-    height: 0,
-    backgroundColor: 'transparent',
-    borderStyle: 'solid',
-    borderLeftWidth: 5,
-    borderRightWidth: 5,
-    borderTopWidth: 6,
-    borderLeftColor: 'transparent',
-    borderRightColor: 'transparent',
-    borderTopColor: '#D94B42',
-    position: 'absolute',
-    bottom: -6,
-  },
-  // ---------------------------------------------------------------------------
-  // Native Overlays & Floating Controls
+  // Overlays & Floating Controls
   // ---------------------------------------------------------------------------
   topOverlay: {
     position: 'absolute',
@@ -808,7 +817,7 @@ const styles = StyleSheet.create({
   },
   loadingOverlay: {
     ...StyleSheet.absoluteFillObject,
-    backgroundColor: 'rgba(255, 255, 255, 0.75)',
+    backgroundColor: 'rgba(255, 255, 255, 0.8)',
     justifyContent: 'center',
     alignItems: 'center',
   },

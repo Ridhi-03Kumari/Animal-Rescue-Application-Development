@@ -1,6 +1,8 @@
 import * as Location from 'expo-location';
+import { Platform } from 'react-native';
 
-const POSITION_TIMEOUT_MS = 15000;
+const POSITION_TIMEOUT_MS = 25000;
+const GEOCODE_TIMEOUT_MS = 6000;
 
 // Joins address pieces into one readable line, skipping blanks and repeats
 // ("100 Feet Road", "Indiranagar", "Bengaluru", "Karnataka")
@@ -48,23 +50,39 @@ function fromNominatim(data) {
  */
 export async function reverseGeocode(latitude, longitude) {
   try {
-    const places = await Location.reverseGeocodeAsync({ latitude, longitude });
+    const places = await withTimeout(
+      Location.reverseGeocodeAsync({ latitude, longitude }),
+      GEOCODE_TIMEOUT_MS
+    );
     const text = fromPlacemark(places && places[0]);
     if (text) return text;
   } catch (e) {
-    // no geocoder on this device (e.g. web) - fall through
+    // no geocoder on this device or timed out - fall through
   }
 
   try {
-    const url =
-      'https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom=18&addressdetails=1' +
-      `&lat=${latitude}&lon=${longitude}&accept-language=en`;
-    const res = await fetch(url, { headers: { Accept: 'application/json' } });
-    if (res.ok) {
-      return fromNominatim(await res.json());
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), GEOCODE_TIMEOUT_MS);
+    try {
+      const url =
+        'https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom=18&addressdetails=1' +
+        `&lat=${latitude}&lon=${longitude}&accept-language=en`;
+      const headers = { Accept: 'application/json' };
+      if (Platform.OS !== 'web') {
+        headers['User-Agent'] = 'PawSOS-AnimalRescue/1.0';
+      }
+      const res = await fetch(url, {
+        headers,
+        signal: controller.signal,
+      });
+      if (res.ok) {
+        return fromNominatim(await res.json());
+      }
+    } finally {
+      clearTimeout(timer);
     }
   } catch (e) {
-    // offline - the caller handles an empty address
+    // offline or timed out - the caller handles an empty address
   }
 
   return '';
@@ -107,7 +125,7 @@ export async function getCurrentCoordinates() {
     }
 
     const position = await withTimeout(
-      Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.High }),
+      Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced }),
       POSITION_TIMEOUT_MS
     );
     return { latitude: position.coords.latitude, longitude: position.coords.longitude };
