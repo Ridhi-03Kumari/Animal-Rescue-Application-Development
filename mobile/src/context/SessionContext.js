@@ -1,11 +1,12 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { setUnauthorizedHandler } from '../services/api';
+import { disconnectSocket } from '../services/socket';
+import { unregisterPushNotificationsAsync } from '../services/notifications';
+import { ALL_APP_ROLES } from '../constants/roles';
 
 const TOKEN_KEY = 'user_token';
 const PROFILE_KEY = 'user_profile';
-// Only these two kinds of account use the mobile app. Coordinators work from the control room.
-const APP_ROLES = ['citizen', 'rescuer'];
 
 const SessionContext = createContext({
   user: null,
@@ -32,7 +33,7 @@ export function SessionProvider({ children }) {
           AsyncStorage.getItem(PROFILE_KEY),
         ]);
         const profile = rawProfile ? JSON.parse(rawProfile) : null;
-        if (token && profile && APP_ROLES.includes(profile.role)) {
+        if (token && profile && ALL_APP_ROLES.includes(profile.role)) {
           setUser(profile);
         } else if (token || rawProfile) {
           await AsyncStorage.multiRemove([TOKEN_KEY, PROFILE_KEY]); // half-saved or unsupported login
@@ -46,6 +47,7 @@ export function SessionProvider({ children }) {
   }, []);
 
   const signIn = useCallback(async (token, profile) => {
+    disconnectSocket();
     await AsyncStorage.multiSet([
       [TOKEN_KEY, token],
       [PROFILE_KEY, JSON.stringify(profile)],
@@ -54,7 +56,13 @@ export function SessionProvider({ children }) {
   }, []);
 
   const signOut = useCallback(async () => {
+    disconnectSocket();
     try {
+      const rawProfile = await AsyncStorage.getItem(PROFILE_KEY);
+      const profile = rawProfile ? JSON.parse(rawProfile) : null;
+      if (profile && (profile.id || profile._id)) {
+        await unregisterPushNotificationsAsync(profile.id || profile._id);
+      }
       await AsyncStorage.multiRemove([TOKEN_KEY, PROFILE_KEY]);
     } catch (e) {
       // ignore: the screen still switches to the guest side below

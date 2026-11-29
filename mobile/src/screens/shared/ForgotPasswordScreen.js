@@ -137,6 +137,7 @@ export default function ForgotPasswordScreen({ navigation, route }) {
         />
       }
       scroll
+      keyboardAware
       contentStyle={styles.content}
     >
       <View style={styles.card}>

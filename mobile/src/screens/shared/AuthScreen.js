@@ -6,8 +6,17 @@ import {
   TouchableOpacity,
   StyleSheet,
 } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import api from '../../services/api';
 import { useSession } from '../../context/SessionContext';
+import {
+  ROLES,
+  PUBLIC_AUTH_ROLES,
+  ALL_APP_ROLES,
+  isPublicAuthRole,
+  isInternalRole,
+  getPublicAuthRole,
+} from '../../constants/roles';
 import AppButton from '../../components/AppButton';
 import ScreenBackground from '../../components/ScreenBackground';
 import ScreenHeader from '../../components/ScreenHeader';
@@ -24,10 +33,12 @@ const ANIMAL_OPTIONS = [
 ];
 
 export default function AuthScreen({ navigation, route }) {
-  const initialRole = route.params?.role || 'citizen';
+  const insets = useSafeAreaInsets();
+  const initialRole = isPublicAuthRole(route.params?.role) ? route.params.role : ROLES.CITIZEN;
   const { signIn } = useSession();
   const [isLogin, setIsLogin] = useState(true);
   const [role, setRole] = useState(initialRole);
+  const selectedRoleMeta = getPublicAuthRole(role);
 
   // Form fields
   const [name, setName] = useState('');
@@ -84,6 +95,7 @@ export default function AuthScreen({ navigation, route }) {
   };
 
   const handleDemoFill = async (type) => {
+    if (!isPublicAuthRole(type)) return;
     setErrorMsg('');
     let mode = 'demo';
     try {
@@ -93,12 +105,13 @@ export default function AuthScreen({ navigation, route }) {
       // server not reachable: fall back to the demo-mode accounts
     }
 
-    const account = DEMO_ACCOUNTS[mode][type];
+    const account = DEMO_ACCOUNTS[mode]?.[type];
+    if (!account) return;
     setRole(type);
     setPhone(account.phone);
     setPassword(account.password);
     setName(account.name);
-    if (type === 'rescuer') setOrganizationName(account.organizationName);
+    if (type === ROLES.RESCUER) setOrganizationName(account.organizationName);
   };
 
   const handleSubmit = async () => {
@@ -115,6 +128,11 @@ export default function AuthScreen({ navigation, route }) {
       return;
     }
 
+    if (!isLogin && !isPublicAuthRole(role)) {
+      setErrorMsg('Please select Citizen or Rescuer to create an account.');
+      return;
+    }
+
     setLoading(true);
     try {
       let res;
@@ -126,21 +144,25 @@ export default function AuthScreen({ navigation, route }) {
           phone,
           password,
           role,
-          organizationName: role === 'rescuer' ? organizationName : undefined,
-          animalsHandled: role === 'rescuer' ? selectedAnimals : undefined,
+          organizationName: role === ROLES.RESCUER ? organizationName : undefined,
+          animalsHandled: role === ROLES.RESCUER ? selectedAnimals : undefined,
         });
       }
 
       if (!res.token || !res.user) {
         throw new Error('Unexpected reply from the server. Please try again.');
       }
-      if (!['citizen', 'rescuer'].includes(res.user.role)) {
-        throw new Error('This type of account is not available in the mobile app.');
+      if (!ALL_APP_ROLES.includes(res.user.role)) {
+        throw new Error('This type of account is not supported in the mobile app.');
       }
-      // Signing in through the wrong door: a citizen account cannot open the rescuer side, or the reverse
-      if (isLogin && res.user.role !== role) {
-        const right = res.user.role === 'rescuer' ? 'Rescuer' : 'Citizen';
-        throw new Error(`This is a ${res.user.role} account. Choose "${right}" above and sign in again.`);
+
+      // Authorized internal accounts (coordinator / admin) authenticate server-side without a public UI card.
+      // Public accounts must match the selected Citizen or Rescuer portal card.
+      if (isLogin && !isInternalRole(res.user.role) && res.user.role !== role) {
+        const expectedMeta = getPublicAuthRole(res.user.role);
+        throw new Error(
+          `This is a ${res.user.role} account. Choose "${expectedMeta.title}" above and sign in again.`
+        );
       }
 
       // Saves the login and switches the app to this role's side
@@ -156,7 +178,8 @@ export default function AuthScreen({ navigation, route }) {
     <ScreenBackground
       header={
         <ScreenHeader
-          size="lg"
+          size="md"
+          compact
           eyebrow="Bengaluru Rescue Network"
           title={
             <>
@@ -168,55 +191,76 @@ export default function AuthScreen({ navigation, route }) {
         />
       }
       scroll
-      contentStyle={styles.content}
+      keyboardAware
+      contentStyle={[
+        styles.content,
+        { paddingBottom: Math.max(insets.bottom + 24, 36) },
+      ]}
     >
-          {/* Centered Auth Card */}
-          <View style={styles.card}>
+      {/* Centered Auth Card */}
+      <View style={styles.card}>
         {/* Sign In vs Sign Up Tabs */}
         <View style={styles.tabContainer}>
           <TouchableOpacity
             style={[styles.tab, isLogin && styles.activeTab]}
+            accessibilityRole="button"
             onPress={() => {
               setIsLogin(true);
               setErrorMsg('');
             }}
           >
-            <Text maxFontSizeMultiplier={1.3} numberOfLines={1} style={[styles.tabText, isLogin && styles.activeTabText]}>Sign In</Text>
+            <Text maxFontSizeMultiplier={1.3} numberOfLines={1} style={[styles.tabText, isLogin && styles.activeTabText]}>
+              Sign In
+            </Text>
           </TouchableOpacity>
 
           <TouchableOpacity
             style={[styles.tab, !isLogin && styles.activeTab]}
+            accessibilityRole="button"
             onPress={() => {
               setIsLogin(false);
+              if (!isPublicAuthRole(role)) setRole(ROLES.CITIZEN);
               setErrorMsg('');
             }}
           >
-            <Text maxFontSizeMultiplier={1.3} numberOfLines={1} style={[styles.tabText, !isLogin && styles.activeTabText]}>Create Account</Text>
+            <Text maxFontSizeMultiplier={1.3} numberOfLines={1} style={[styles.tabText, !isLogin && styles.activeTabText]}>
+              Create Account
+            </Text>
           </TouchableOpacity>
         </View>
 
-        {/* Role Selector */}
+        {/* Public Role Selector: Citizen and Rescuer only */}
         <Text maxFontSizeMultiplier={1.3} style={styles.sectionLabel}>Select Your Role:</Text>
         <View style={styles.roleContainer}>
-          <TouchableOpacity
-            style={[styles.roleCard, role === 'citizen' && styles.roleCardActive]}
-            onPress={() => setRole('citizen')}
-          >
-            <Text maxFontSizeMultiplier={1.3} style={[styles.roleTitle, role === 'citizen' && styles.roleTitleActive]}>
-              Citizen
-            </Text>
-            <Text maxFontSizeMultiplier={1.3} style={[styles.roleSub, role === 'citizen' && styles.roleSubActive]}>Report & track injured animals</Text>
-          </TouchableOpacity>
-
-          <TouchableOpacity
-            style={[styles.roleCard, role === 'rescuer' && styles.roleCardActive]}
-            onPress={() => setRole('rescuer')}
-          >
-            <Text maxFontSizeMultiplier={1.3} style={[styles.roleTitle, role === 'rescuer' && styles.roleTitleActive]}>
-              Rescuer
-            </Text>
-            <Text maxFontSizeMultiplier={1.3} style={[styles.roleSub, role === 'rescuer' && styles.roleSubActive]}>Respond to dispatch alerts</Text>
-          </TouchableOpacity>
+          {PUBLIC_AUTH_ROLES.map((item) => {
+            const active = role === item.id;
+            return (
+              <TouchableOpacity
+                key={item.id}
+                style={[styles.roleCard, active && styles.roleCardActive]}
+                activeOpacity={0.85}
+                accessibilityRole="button"
+                accessibilityState={{ selected: active }}
+                onPress={() => setRole(item.id)}
+              >
+                <Text
+                  maxFontSizeMultiplier={1.3}
+                  numberOfLines={1}
+                  adjustsFontSizeToFit
+                  minimumFontScale={0.85}
+                  style={[styles.roleTitle, active && styles.roleTitleActive]}
+                >
+                  {item.title}
+                </Text>
+                <Text
+                  maxFontSizeMultiplier={1.3}
+                  style={[styles.roleSub, active && styles.roleSubActive]}
+                >
+                  {item.subtitle}
+                </Text>
+              </TouchableOpacity>
+            );
+          })}
         </View>
 
         {/* Feedback Messages */}
@@ -280,7 +324,7 @@ export default function AuthScreen({ navigation, route }) {
         </View>
 
         {/* Additional Rescuer-Specific Capabilities (Shown on Sign Up) */}
-        {!isLogin && role === 'rescuer' && (
+        {!isLogin && role === ROLES.RESCUER && (
           <View style={styles.rescuerSpecs}>
             <View style={styles.inputGroup}>
               <Text maxFontSizeMultiplier={1.3} style={styles.label}>Organization / NGO Name (Optional)</Text>
@@ -313,35 +357,41 @@ export default function AuthScreen({ navigation, route }) {
 
         {/* Submit Button */}
         <AppButton
-          title={isLogin ? `Sign In as ${role === 'rescuer' ? 'Rescuer' : 'Citizen'}` : `Create ${role === 'rescuer' ? 'Rescuer' : 'Citizen'} Account`}
+          title={
+            isLogin
+              ? `Sign In as ${selectedRoleMeta.ctaLabel}`
+              : `Create ${selectedRoleMeta.ctaLabel} Account`
+          }
           style={styles.submitBtn}
           onPress={handleSubmit}
           loading={loading}
         />
 
-        {/* Quick Demo Pre-fill Links */}
-        <View style={styles.demoBox}>
-          <Text maxFontSizeMultiplier={1.3} style={styles.demoLabel}>Demo Quick Logins:</Text>
-          <View style={styles.demoButtonsRow}>
-            <AppButton
-              title="Fill Demo Citizen"
-              size="sm"
-              variant="light"
-              style={styles.demoBtn}
-              textStyle={styles.demoBtnText}
-              onPress={() => handleDemoFill('citizen')}
-            />
+        {/* Quick Demo Pre-fill Links (development builds only) */}
+        {typeof __DEV__ !== 'undefined' && __DEV__ ? (
+          <View style={styles.demoBox}>
+            <Text maxFontSizeMultiplier={1.3} style={styles.demoLabel}>Demo Quick Logins:</Text>
+            <View style={styles.demoButtonsRow}>
+              <AppButton
+                title="Fill Demo Citizen"
+                size="sm"
+                variant="light"
+                style={styles.demoBtn}
+                textStyle={styles.demoBtnText}
+                onPress={() => handleDemoFill(ROLES.CITIZEN)}
+              />
 
-            <AppButton
-              title="Fill Demo Rescuer"
-              size="sm"
-              variant="light"
-              style={styles.demoBtn}
-              textStyle={styles.demoBtnText}
-              onPress={() => handleDemoFill('rescuer')}
-            />
+              <AppButton
+                title="Fill Demo Rescuer"
+                size="sm"
+                variant="light"
+                style={styles.demoBtn}
+                textStyle={styles.demoBtnText}
+                onPress={() => handleDemoFill(ROLES.RESCUER)}
+              />
+            </View>
           </View>
-        </View>
+        ) : null}
       </View>
     </ScreenBackground>
   );
@@ -350,8 +400,8 @@ export default function AuthScreen({ navigation, route }) {
 const styles = StyleSheet.create({
   content: {
     flexGrow: 1,
-    padding: 20,
-    paddingBottom: 56,
+    paddingTop: 16,
+    paddingHorizontal: isSmallPhone ? 14 : 20,
     maxWidth: 640,
     width: '100%',
     alignSelf: 'center',
@@ -360,7 +410,7 @@ const styles = StyleSheet.create({
     width: '100%',
     backgroundColor: '#FFFFFF',
     borderRadius: 24,
-    padding: 22,
+    padding: isSmallPhone ? 16 : 20,
     borderWidth: 1,
     borderColor: colors.border,
     shadowColor: colors.deep,
@@ -374,7 +424,7 @@ const styles = StyleSheet.create({
     backgroundColor: '#EFE9E0',
     borderRadius: 28,
     padding: 5,
-    marginBottom: 22,
+    marginBottom: 18,
   },
   tab: {
     flex: 1,
@@ -411,16 +461,17 @@ const styles = StyleSheet.create({
   },
   roleContainer: {
     flexDirection: 'row',
+    alignItems: 'stretch',
     gap: 12,
-    marginBottom: 22,
+    marginBottom: 18,
   },
   roleCard: {
     flex: 1,
-    minHeight: 96,
+    minHeight: 88,
     borderWidth: 1.5,
     borderColor: colors.border,
     borderRadius: 18,
-    paddingVertical: 16,
+    paddingVertical: 14,
     paddingHorizontal: 12,
     alignItems: 'center',
     justifyContent: 'center',
@@ -432,17 +483,18 @@ const styles = StyleSheet.create({
   },
   roleTitle: {
     fontFamily: fonts.serif,
-    fontSize: rs(18),
+    fontSize: rs(17),
     fontWeight: '700',
     color: colors.ink,
     marginBottom: 4,
+    textAlign: 'center',
   },
   roleTitleActive: {
     color: '#FFFFFF',
   },
   roleSub: {
     fontSize: rs(13),
-    color: colors.soft,
+    color: colors.muted,
     textAlign: 'center',
     lineHeight: rs(18),
   },
@@ -472,13 +524,13 @@ const styles = StyleSheet.create({
     fontWeight: '600',
   },
   inputGroup: {
-    marginBottom: 16,
+    marginBottom: 14,
   },
   label: {
     fontSize: rs(14),
     fontWeight: '700',
     color: colors.ink,
-    marginBottom: 8,
+    marginBottom: 6,
   },
   input: {
     minHeight: 52,
@@ -516,13 +568,13 @@ const styles = StyleSheet.create({
     marginBottom: 18,
   },
   submitBtn: {
-    marginTop: 8,
-    marginBottom: 18,
+    marginTop: 6,
+    marginBottom: 16,
   },
   demoBox: {
     backgroundColor: colors.cream,
     borderRadius: 16,
-    padding: 16,
+    padding: 14,
     borderWidth: 1,
     borderColor: colors.border,
   },
@@ -531,15 +583,17 @@ const styles = StyleSheet.create({
     fontSize: rs(15),
     fontWeight: '700',
     color: colors.forest,
-    marginBottom: 12,
+    marginBottom: 10,
   },
   demoButtonsRow: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     gap: 10,
   },
   demoBtn: {
-    flex: 1,
-    paddingHorizontal: 6,
+    flexGrow: 1,
+    flexBasis: isSmallPhone ? '100%' : '45%',
+    paddingHorizontal: 10,
   },
   demoBtnText: {
     fontSize: rs(13),

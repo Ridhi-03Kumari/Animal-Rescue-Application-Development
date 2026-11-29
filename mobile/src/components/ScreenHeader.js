@@ -1,5 +1,5 @@
 import React from 'react';
-import { View, Text, StyleSheet } from 'react-native';
+import { View, Text, StyleSheet, Platform, StatusBar as RNStatusBar } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Heading from './Heading';
@@ -9,12 +9,24 @@ import { rs } from '../responsive';
 
 // Dark-green header band with outline doodles, a gold eyebrow and a white serif title.
 // `left` / `right` hold nav buttons, `children` render under the subtitle.
-export default function ScreenHeader({ eyebrow, title, subtitle, left, right, size = 'md', children }) {
-  // Keep content clear of the notch / status bar on every phone
+export default function ScreenHeader({
+  eyebrow,
+  title,
+  subtitle,
+  left,
+  right,
+  size = 'md',
+  compact = false,
+  children,
+}) {
+  // Keep content clear of the notch / status bar on every Android & iOS device
   const insets = useSafeAreaInsets();
+  const androidBar = Platform.OS === 'android' ? RNStatusBar.currentHeight || 0 : 0;
+  const topInset = Math.max(insets.top, androidBar);
+  const bandPaddingTop = compact ? Math.max(topInset + 10, 32) : Math.max(topInset + 12, 36);
 
   return (
-    <View style={[styles.band, { paddingTop: Math.max(insets.top + 12, 36) }]}>
+    <View style={[styles.band, compact && styles.bandCompact, { paddingTop: bandPaddingTop }]}>
       {/* Light status-bar icons so the clock and battery show on the dark band */}
       <StatusBar style="light" />
       <Bone length={104} color={colors.doodleDark} bg={colors.deep} style={styles.bone} />
@@ -35,7 +47,11 @@ export default function ScreenHeader({ eyebrow, title, subtitle, left, right, si
           </Heading>
         ) : null}
 
-        {subtitle ? <Text maxFontSizeMultiplier={1.3} style={styles.subtitle}>{subtitle}</Text> : null}
+        {subtitle ? (
+          <Text maxFontSizeMultiplier={1.3} style={[styles.subtitle, compact && styles.subtitleCompact]}>
+            {subtitle}
+          </Text>
+        ) : null}
 
         {children}
       </View>
@@ -49,6 +65,9 @@ const styles = StyleSheet.create({
     paddingBottom: 26,
     paddingHorizontal: 20,
     overflow: 'hidden',
+  },
+  bandCompact: {
+    paddingBottom: 18,
   },
   // The doodles sit low, beside the title, so they never run behind the navigation row
   bone: {
@@ -90,5 +109,10 @@ const styles = StyleSheet.create({
     lineHeight: rs(27),
     color: '#D3E2D9',
     marginTop: 6,
+  },
+  subtitleCompact: {
+    fontSize: rs(20),
+    lineHeight: rs(25),
+    marginTop: 4,
   },
 });

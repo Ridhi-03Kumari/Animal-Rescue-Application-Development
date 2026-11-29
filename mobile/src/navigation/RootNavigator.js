@@ -3,7 +3,11 @@ import { View, ActivityIndicator } from 'react-native';
 import { NavigationContainer, createNavigationContainerRef } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { useSession } from '../context/SessionContext';
-import { registerForPushNotificationsAsync, setupNotificationListeners } from '../services/notifications';
+import {
+  registerForPushNotificationsAsync,
+  setupNotificationListeners,
+  flushPendingNotification,
+} from '../services/notifications';
 import { colors } from '../theme';
 
 export const navigationRef = createNavigationContainerRef();
@@ -76,16 +80,18 @@ const rescuerScreens = [
 export default function RootNavigator() {
   const { user, ready } = useSession();
 
-  // Register push notifications when authenticated as a rescuer
+  // Register push notifications and listeners for every signed-in role (citizen, rescuer, coordinator)
   useEffect(() => {
-    if (user && user.role === 'rescuer') {
-      registerForPushNotificationsAsync();
-      const unsubscribe = setupNotificationListeners(navigationRef);
+    if (user && (user.id || user._id)) {
+      const uid = user.id || user._id;
+      registerForPushNotificationsAsync(uid);
+      const unsubscribe = setupNotificationListeners(navigationRef, user.role);
+      flushPendingNotification(navigationRef, user.role);
       return () => {
         if (typeof unsubscribe === 'function') unsubscribe();
       };
     }
-  }, [user?.role]);
+  }, [user?.role, user?.id, user?._id]);
 
   // Wait until the saved login (if any) has been read, so the right side opens first
   if (!ready) {
@@ -97,7 +103,10 @@ export default function RootNavigator() {
   }
 
   return (
-    <NavigationContainer ref={navigationRef}>
+    <NavigationContainer
+      ref={navigationRef}
+      onReady={() => flushPendingNotification(navigationRef, user?.role)}
+    >
       <Stack.Navigator screenOptions={{ headerShown: false }}>
         {!user ? (
           // Not signed in: the start page, the login page, and the citizen side (a guest may report an animal)

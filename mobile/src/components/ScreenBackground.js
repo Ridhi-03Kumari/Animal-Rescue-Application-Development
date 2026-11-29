@@ -1,5 +1,6 @@
 import React from 'react';
-import { View, ScrollView, StyleSheet } from 'react-native';
+import { View, ScrollView, KeyboardAvoidingView, Platform, StyleSheet } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { colors } from '../theme';
 import { Brush, Dots, Paw, Bone } from './Doodles';
 
@@ -8,15 +9,33 @@ import { Brush, Dots, Paw, Bone } from './Doodles';
 // - `header`: a <ScreenHeader /> dark band shown at the top.
 // - `scroll`: wraps the page in a ScrollView so the header band scrolls away with the content.
 //   `contentStyle` styles the column under the header, `refreshControl` enables pull-to-refresh.
+// - `keyboardAware`: wraps the scrolling form in KeyboardAvoidingView so controls remain reachable when typing.
 // - `style` applies to the body area (used to centre short, non-scrolling screens).
 export default function ScreenBackground({
   header,
   scroll = false,
+  keyboardAware = false,
   contentStyle,
   refreshControl,
   style,
   children,
 }) {
+  const insets = useSafeAreaInsets();
+
+  const scrollNode = (
+    <ScrollView
+      style={styles.scroll}
+      contentContainerStyle={{ flexGrow: 1, paddingBottom: Math.max(insets.bottom, 12) }}
+      refreshControl={refreshControl}
+      keyboardShouldPersistTaps="handled"
+      keyboardDismissMode="on-drag"
+      showsVerticalScrollIndicator={false}
+    >
+      {header}
+      <View style={contentStyle}>{children}</View>
+    </ScrollView>
+  );
+
   return (
     <View style={styles.root}>
       {!scroll && header}
@@ -33,10 +52,16 @@ export default function ScreenBackground({
         )}
 
         {scroll ? (
-          <ScrollView style={styles.scroll} refreshControl={refreshControl}>
-            {header}
-            <View style={contentStyle}>{children}</View>
-          </ScrollView>
+          keyboardAware ? (
+            <KeyboardAvoidingView
+              style={styles.scroll}
+              behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+            >
+              {scrollNode}
+            </KeyboardAvoidingView>
+          ) : (
+            scrollNode
+          )
         ) : (
           children
         )}
