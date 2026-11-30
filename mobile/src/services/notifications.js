@@ -6,16 +6,44 @@ import api from './api';
 // Configure foreground presentation behavior
 Notifications.setNotificationHandler({
   handleNotification: async () => ({
+    shouldShowBanner: true,
+    shouldShowList: true,
     shouldShowAlert: true,
     shouldPlaySound: true,
     shouldSetBadge: true,
   }),
 });
 
+let pendingNotificationAction = null;
+const handledNotificationIds = new Set();
+
+function resolveExpoProjectId() {
+  return process.env.EXPO_PUBLIC_EAS_PROJECT_ID || null;
+}
+
+async function ensureAndroidChannels() {
+  if (Platform.OS !== 'android') return;
+  await Notifications.setNotificationChannelAsync('emergency-rescues', {
+    name: 'Emergency Animal Rescues',
+    importance: Notifications.AndroidImportance.MAX,
+    vibrationPattern: [0, 250, 250, 250],
+    lightColor: '#B3261E',
+    sound: 'default',
+  });
+  await Notifications.setNotificationChannelAsync('case-updates', {
+    name: 'Rescue Case Updates',
+    importance: Notifications.AndroidImportance.HIGH,
+    vibrationPattern: [0, 200, 150, 200],
+    lightColor: '#1E5631',
+    sound: 'default',
+  });
+}
+
 /**
- * Register device for push notifications (rescuers only)
+ * Register device for push notifications for the signed-in user (all roles).
+ * Stores a per-user cache key so account switching always updates the backend token.
  */
-export async function registerForPushNotificationsAsync() {
+export async function registerForPushNotificationsAsync(userId = 'default') {
   if (Platform.OS === 'web') {
     return null;
   }
@@ -23,15 +51,7 @@ export async function registerForPushNotificationsAsync() {
   let token = null;
 
   try {
-    if (Platform.OS === 'android') {
-      await Notifications.setNotificationChannelAsync('emergency-rescues', {
-        name: 'Emergency Animal Rescues',
-        importance: Notifications.AndroidImportance.MAX,
-        vibrationPattern: [0, 250, 250, 250],
-        lightColor: '#B3261E',
-        sound: 'default',
-      });
-    }
+    await ensureAndroidChannels();
 
     const { status: existingStatus } = await Notifications.getPermissionsAsync();
     let finalStatus = existingStatus;
@@ -46,26 +66,30 @@ export async function registerForPushNotificationsAsync() {
       return null;
     }
 
-    // Try native device push token first
+    // 1. Try native FCM/APNs device push token first (required for standalone APK/AAB Firebase Admin)
     try {
       const deviceTokenData = await Notifications.getDevicePushTokenAsync();
-      token = deviceTokenData.data;
+      token = deviceTokenData?.data || null;
     } catch (e) {
-      // In Expo Go without standalone build, fallback to expo push token
+      // 2. In Expo Go without standalone build, try Expo push token if EAS projectId is configured
       try {
-        const expoTokenData = await Notifications.getExpoPushTokenAsync();
-        token = expoTokenData.data;
+        const projectId = resolveExpoProjectId();
+        const expoTokenData = await Notifications.getExpoPushTokenAsync(
+          projectId ? { projectId } : undefined
+        );
+        token = expoTokenData?.data || null;
       } catch (err2) {
-        console.log('[PUSH] Token retrieval not supported in current simulator/environment:', err2.message);
+        console.log('[PUSH] Token retrieval skipped in current environment:', err2.message);
       }
     }
 
     if (token) {
-      const lastRegistered = await AsyncStorage.getItem('last_registered_push_token');
+      const storageKey = `last_registered_push_token_${userId}`;
+      const lastRegistered = await AsyncStorage.getItem(storageKey);
       if (lastRegistered !== token) {
         await api.registerDeviceToken(token);
-        await AsyncStorage.setItem('last_registered_push_token', token);
-        console.log('[PUSH] Push token successfully registered with backend');
+        await AsyncStorage.setItem(storageKey, token);
+        console.log('[PUSH] Push token registered with backend');
       }
     }
   } catch (err) {
@@ -76,46 +100,96 @@ export async function registerForPushNotificationsAsync() {
 }
 
 /**
- * Hook up listeners for incoming notifications and user taps
- * @param {Object} navigationRef - React Navigation ref
- * @returns {Function} cleanup function
+ * Clear push token from backend and local per-user cache on sign out so logged-out devices stop receiving alerts.
  */
-export function setupNotificationListeners(navigationRef) {
+export async function unregisterPushNotificationsAsync(userId = 'default') {
+  if (Platform.OS === 'web') return;
+  try {
+    await api.unregisterDeviceToken();
+  } catch {
+    // Best-effort clear; do not block offline logout
+  }
+  try {
+    await AsyncStorage.removeItem(`last_registered_push_token_${userId}`);
+  } catch {
+    // Ignore storage error
+  }
+}
+
+function getTargetRouteForData(data, userRole) {
+  if (!data || !data.caseId) return null;
+
+  if (data.type === 'RESCUE_REQUEST' && userRole === 'rescuer') {
+    return { screen: 'RescueRequest', params: { caseId: data.caseId } };
+  }
+  if (data.type === 'CASE_STATUS' && userRole === 'citizen') {
+    return { screen: 'CaseTracking', params: { caseId: data.caseId } };
+  }
+  if (data.type === 'CASE_ESCALATED' && (userRole === 'coordinator' || userRole === 'admin')) {
+    return { screen: 'CoordinatorCaseDetail', params: { caseId: data.caseId } };
+  }
+  return null;
+}
+
+/**
+ * Flush any tapped notification queued while the app was launching from a closed state.
+ */
+export function flushPendingNotification(navigationRef, userRole) {
+  if (!pendingNotificationAction || !navigationRef?.isReady?.() || !userRole) {
+    return;
+  }
+  const target = getTargetRouteForData(pendingNotificationAction, userRole);
+  pendingNotificationAction = null;
+  if (target) {
+    navigationRef.navigate(target.screen, target.params);
+  }
+}
+
+function handleNotificationResponse(response, navigationRef, userRole) {
+  const requestId = response?.notification?.request?.identifier;
+  if (requestId) {
+    if (handledNotificationIds.has(requestId)) return;
+    handledNotificationIds.add(requestId);
+  }
+
+  const data = response?.notification?.request?.content?.data;
+  if (!data?.caseId) return;
+
+  if (!navigationRef?.isReady?.() || !userRole) {
+    pendingNotificationAction = data;
+    return;
+  }
+
+  const target = getTargetRouteForData(data, userRole);
+  if (target) {
+    navigationRef.navigate(target.screen, target.params);
+  }
+}
+
+/**
+ * Hook up listeners for incoming notifications and notification taps (foreground, background, and cold start).
+ */
+export function setupNotificationListeners(navigationRef, userRole) {
   if (Platform.OS === 'web') return () => {};
 
-  // 1. Foreground notification received listener
   const receivedSubscription = Notifications.addNotificationReceivedListener((notification) => {
-    console.log('[PUSH FOREGROUND] Received notification:', notification.request.content.title);
+    console.log('[PUSH FOREGROUND] Received:', notification.request.content.title);
   });
 
-  // 2. User tapped notification listener (background & open app)
   const responseSubscription = Notifications.addNotificationResponseReceivedListener((response) => {
-    const data = response?.notification?.request?.content?.data;
-    handleNotificationData(data, navigationRef);
+    handleNotificationResponse(response, navigationRef, userRole);
   });
 
-  // 3. Cold start: check if app was opened by tapping a notification
-  Notifications.getLastNotificationResponseAsync().then((response) => {
-    if (response) {
-      const data = response?.notification?.request?.content?.data;
-      handleNotificationData(data, navigationRef);
-    }
-  });
+  Notifications.getLastNotificationResponseAsync()
+    .then((response) => {
+      if (response) {
+        handleNotificationResponse(response, navigationRef, userRole);
+      }
+    })
+    .catch(() => {});
 
   return () => {
     receivedSubscription.remove();
     responseSubscription.remove();
   };
 }
-
-function handleNotificationData(data, navigationRef) {
-  if (!data) return;
-
-  if (data.type === 'RESCUE_REQUEST' && data.caseId) {
-    console.log(`[PUSH NAVIGATE] Opening rescue request for case: ${data.caseId}`);
-    if (navigationRef && navigationRef.isReady && navigationRef.isReady()) {
-      navigationRef.navigate('RescueRequest', { caseId: data.caseId });
-    }
-  }
-}
-

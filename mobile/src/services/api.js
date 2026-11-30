@@ -1,5 +1,19 @@
-import { Platform, NativeModules } from 'react-native';
+import { Platform, NativeModules, TurboModuleRegistry } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+
+function isPrivateLanIpv4Host(hostname) {
+  if (!hostname) return false;
+  return (
+    /^10\.\d{1,3}\.\d{1,3}\.\d{1,3}$/.test(hostname) ||
+    /^192\.168\.\d{1,3}\.\d{1,3}$/.test(hostname) ||
+    /^172\.(1[6-9]|2\d|3[0-1])\.\d{1,3}\.\d{1,3}$/.test(hostname)
+  );
+}
+
+function extractUrlHost(url) {
+  const match = typeof url === 'string' && url.match(/^https?:\/\/([^/:?#]+)/i);
+  return match ? match[1] : null;
+}
 
 // Set EXPO_PUBLIC_API_URL (e.g. http://<YOUR_LAN_IP>:5000/api/v1 or https://api.yourdomain.com/api/v1)
 // in mobile/.env to explicitly configure the backend target.
@@ -16,7 +30,11 @@ function detectHost() {
   // Where this app's JavaScript bundle was loaded from, e.g. http://192.168.1.20:8081/index.bundle?...
   let scriptURL = null;
   try {
-    const sourceCode = NativeModules && NativeModules.SourceCode;
+    const turboSourceCode =
+      TurboModuleRegistry && typeof TurboModuleRegistry.get === 'function'
+        ? TurboModuleRegistry.get('SourceCode')
+        : null;
+    const sourceCode = turboSourceCode || (NativeModules && NativeModules.SourceCode);
     if (sourceCode) {
       scriptURL =
         sourceCode.scriptURL ||
@@ -26,16 +44,43 @@ function detectHost() {
     scriptURL = null;
   }
 
-  const match = scriptURL && scriptURL.match(/^https?:\/\/([^/:]+)/);
-  return match ? match[1] : null;
+  const host = extractUrlHost(scriptURL);
+  if (!host) return null;
+  // Android emulator maps its own localhost to the host machine via 10.0.2.2
+  if (Platform.OS === 'android' && (host === 'localhost' || host === '127.0.0.1')) {
+    return '10.0.2.2';
+  }
+  return host;
 }
 
 function resolveApiBaseUrl() {
-  if (process.env.EXPO_PUBLIC_API_URL) {
-    return process.env.EXPO_PUBLIC_API_URL.replace(/\/+$/, '');
+  const envUrl = process.env.EXPO_PUBLIC_API_URL
+    ? process.env.EXPO_PUBLIC_API_URL.replace(/\/+$/, '')
+    : '';
+  const detected = detectHost();
+
+  if (envUrl) {
+    const envHost = extractUrlHost(envUrl);
+    const isDevMode = typeof __DEV__ !== 'undefined' && __DEV__;
+    // Prevent stale DHCP LAN IPs cached in .env/Metro from breaking physical-device dev across Wi-Fi switches
+    if (
+      isDevMode &&
+      envHost &&
+      detected &&
+      detected !== '10.0.2.2' &&
+      isPrivateLanIpv4Host(envHost) &&
+      isPrivateLanIpv4Host(detected) &&
+      envHost !== detected
+    ) {
+      const updatedUrl = envUrl.replace(/^(https?:\/\/)[^/:?#]+/i, `$1${detected}`);
+      console.info(
+        `[API Config] Stale dev LAN host (${envHost}) replaced with active Metro host (${detected}).`
+      );
+      return updatedUrl;
+    }
+    return envUrl;
   }
 
-  const detected = detectHost();
   if (detected) {
     return `http://${detected}:5000/api/v1`;
   }
@@ -117,7 +162,19 @@ async function request(endpoint, options = {}) {
     clearTimeout(timeoutId);
     offlineSince = 0; // the server answered
 
-    const data = await response.json();
+    const rawText = await response.text();
+    let data = null;
+    try {
+      data = rawText ? JSON.parse(rawText) : {};
+    } catch (parseErr) {
+      if (!response.ok) {
+        const httpErr = new Error(`Server returned an unexpected response (HTTP ${response.status}).`);
+        httpErr.status = response.status;
+        throw httpErr;
+      }
+      throw new Error('Server returned an invalid JSON response.');
+    }
+
     if (!response.ok) {
       // A saved login that no longer works (expired): sign out so the user lands on the login screen
       if (response.status === 401 && token && /token/i.test(data.error || '') && onUnauthorized) {
@@ -185,29 +242,35 @@ export const api = {
     const uri = typeof photoInput === 'string' ? photoInput : photoInput.uri;
     if (!uri) return null;
 
-    // If it's already an uploaded remote URL, return as-is
+    // Never bypass backend verification by treating arbitrary remote http(s) URLs as uploaded
     if (/^https?:\/\//i.test(uri)) {
-      return uri;
+      const remoteErr = new Error('Please capture or choose a local photo from your device.');
+      remoteErr.code = 'INVALID_IMAGE';
+      remoteErr.reason = 'Only photos uploaded directly from your device can be verified.';
+      throw remoteErr;
     }
 
     // Resolve filename & extension safely
     let fileName = typeof photoInput === 'object' && photoInput.fileName ? photoInput.fileName : '';
     let mimeType = typeof photoInput === 'object' && photoInput.mimeType ? photoInput.mimeType : '';
+    const normalizedMime = mimeType
+      ? mimeType.split(';')[0].trim().toLowerCase().replace(/^image\/jpg$/, 'image/jpeg')
+      : '';
 
     if (!fileName) {
       const uriClean = uri.split('?')[0];
       fileName = uriClean.split('/').pop() || '';
     }
 
-    // Detect extension from filename or mimeType
+    // Detect extension from filename or normalized mimeType (camera formats only)
     let ext = 'jpg';
     const extMatch = /\.(\w+)$/.exec(fileName);
     if (extMatch) {
       ext = extMatch[1].toLowerCase();
       if (ext === 'jpeg') ext = 'jpg';
-    } else if (mimeType && mimeType.includes('/')) {
-      const mExt = mimeType.split('/')[1].toLowerCase();
-      if (['jpeg', 'jpg', 'png', 'webp', 'gif'].includes(mExt)) {
+    } else if (normalizedMime && normalizedMime.includes('/')) {
+      const mExt = normalizedMime.split('/')[1].toLowerCase();
+      if (['jpeg', 'jpg', 'png', 'webp', 'heic', 'heif'].includes(mExt)) {
         ext = mExt === 'jpeg' ? 'jpg' : mExt;
       }
     }
@@ -217,7 +280,7 @@ export const api = {
       ? fileName
       : `rescue-${Date.now()}.${ext}`;
 
-    const safeType = mimeType || `image/${ext === 'jpg' ? 'jpeg' : ext}`;
+    const safeType = normalizedMime || `image/${ext === 'jpg' ? 'jpeg' : ext}`;
 
     const formData = new FormData();
 
@@ -264,11 +327,18 @@ export const api = {
 
         if (xhr.status >= 200 && xhr.status < 300) {
           if (data && data.url) {
-            resolve(data.url);
+            resolve({
+              url: data.url,
+              verificationToken: data.verificationToken || null,
+              verification: data.verification || null,
+            });
           } else {
             reject(new Error('Upload succeeded but server did not return a valid photo URL.'));
           }
         } else {
+          if (xhr.status === 401 && token && data && /token/i.test(data.error || '') && onUnauthorized) {
+            onUnauthorized();
+          }
           const errMsg = (data && data.error) ? data.error : `Upload failed with HTTP ${xhr.status}`;
           const httpError = new Error(errMsg);
           httpError.status = xhr.status;
@@ -342,9 +412,13 @@ export const api = {
       body: JSON.stringify({ latitude, longitude }),
     }),
   registerDeviceToken: (token) =>
-    request('/rescuers/device-token', {
+    request('/auth/device-token', {
       method: 'POST',
       body: JSON.stringify({ token }),
+    }),
+  unregisterDeviceToken: () =>
+    request('/auth/device-token', {
+      method: 'DELETE',
     }),
 
   // 7. Emergency Contacts
