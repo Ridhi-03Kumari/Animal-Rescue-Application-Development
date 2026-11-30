@@ -49,11 +49,16 @@ router.post('/', uploadLimiter, optionalProtect, (req, res, next) => {
       }
 
       if (check.status !== 'valid') {
-        // The check could not run (no key, timeout, service error). Never let an unchecked photo through.
-        return res.status(503).json({
-          error: 'We could not check the photo right now. Please try again in a moment.',
-          code: 'IMAGE_CHECK_UNAVAILABLE',
-        });
+        // In development when opted in, let photos through even if the check is unavailable (no key / timeout / API error)
+        if (check.status === 'unavailable' && process.env.NODE_ENV !== 'production' && process.env.ALLOW_UNCHECKED_UPLOAD === 'true') {
+          console.warn('[UPLOAD DEV] Photo check unavailable — allowing upload in dev mode. Reason:', check.reason);
+          // fall through to storage
+        } else {
+          return res.status(503).json({
+            error: 'We could not check the photo right now. Please try again in a moment.',
+            code: 'IMAGE_CHECK_UNAVAILABLE',
+          });
+        }
       }
 
       // 1. Production / Configured: Stream directly to Cloudinary

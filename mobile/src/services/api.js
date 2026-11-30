@@ -117,7 +117,17 @@ async function request(endpoint, options = {}) {
     clearTimeout(timeoutId);
     offlineSince = 0; // the server answered
 
-    const data = await response.json();
+    const rawText = await response.text();
+    let data = {};
+    try {
+      data = rawText ? JSON.parse(rawText) : {};
+    } catch (parseErr) {
+      throw new Error(
+        response.ok
+          ? 'Server returned an unexpected response. Please reload the app.'
+          : `Server unreachable or returned an invalid response (HTTP ${response.status}). Please reload the app.`
+      );
+    }
     if (!response.ok) {
       // A saved login that no longer works (expired): sign out so the user lands on the login screen
       if (response.status === 401 && token && /token/i.test(data.error || '') && onUnauthorized) {

@@ -1,1337 +1,951 @@
 # Study Guide: Animal Emergency Rescue App (Bengaluru)
 
-Yeh guide aapke apne project ko andar se samajhne ke liye hai. Har hissa **pehle Hinglish mein**, phir **English mein** hai.
-This guide is for understanding your own project from the inside. Every part comes **first in Hinglish**, then **in English**.
+Yeh guide aapke apne project ko andar se samajhne ke liye hai, **poori tarah Hinglish mein**. Jo bhi likha hai woh asli code padhkar likha gaya hai (backend aur mobile dono), aur backend ke tests chalakar check kiya gaya hai: **10 test files, sab pass**.
 
-Jo bhi yahan likha hai woh asli code padhkar likha gaya hai (backend aur mobile dono), aur backend ke tests chalakar check kiya gaya hai: 6 test files, sab pass.
-Everything here was written by reading the real code (backend and mobile), and the backend tests were run to check it: 6 test files, all passing.
+Is guide ka aakhri hissa (sections 16 se 21) project ke code ke baare mein nahi, **aage ki soch** ke baare mein hai: app kyun, scale kaise, sarkar tak kaise, popular kaise, gamification kaise.
+
+> Purana (Oct 2026 wala, English + Hinglish) study.md git history mein safe hai: `git show 3cd6b4a:study.md`.
 
 ---
 
 ## Contents
 
-0. [Is guide ko kaise padhein / How to read this guide](#0-is-guide-ko-kaise-padhein--how-to-read-this-guide)
-1. [Project kya hai / What the project is](#1-project-kya-hai--what-the-project-is)
-2. [Badi tasveer / The big picture](#2-badi-tasveer--the-big-picture)
-3. [Folder ka naksha / Folder map](#3-folder-ka-naksha--folder-map)
-4. [Teen kirdaar / The three roles](#4-teen-kirdaar--the-three-roles)
-5. [Poori kahani, minute by minute / The full story, minute by minute](#5-poori-kahani-minute-by-minute--the-full-story-minute-by-minute)
-6. [Rescuer chunne ka hisaab / How the best rescuer is chosen](#6-rescuer-chunne-ka-hisaab--how-the-best-rescuer-is-chosen)
-7. [AI urgency check / The AI urgency check](#7-ai-urgency-check--the-ai-urgency-check)
-8. [Backend ek-ek file / Backend, file by file](#8-backend-ek-ek-file--backend-file-by-file)
-9. [Mobile app ek-ek file / Mobile app, file by file](#9-mobile-app-ek-ek-file--mobile-app-file-by-file)
-10. [Demo mode: bina database ke / Demo mode: without a database](#10-demo-mode-bina-database-ke--demo-mode-without-a-database)
-11. [Kya asli hai, kya abhi adhura / What is real, what is unfinished](#11-kya-asli-hai-kya-abhi-adhura--what-is-real-what-is-unfinished)
-12. [Chalane ka tareeka / How to run it](#12-chalane-ka-tareeka--how-to-run-it)
-13. [Mentor pooche to / If your mentor asks](#13-mentor-pooche-to--if-your-mentor-asks)
-14. [Chhota shabdkosh / Small glossary](#14-chhota-shabdkosh--small-glossary)
+0. [Is guide ko kaise padhein](#0-is-guide-ko-kaise-padhein)
+1. [Project kya hai](#1-project-kya-hai)
+2. [Badi tasveer](#2-badi-tasveer)
+3. [Folder ka naksha](#3-folder-ka-naksha)
+4. [Teen kirdaar](#4-teen-kirdaar)
+5. [Poori kahani, step by step](#5-poori-kahani-step-by-step)
+6. [Rescuer chunne ka hisaab aur escalation](#6-rescuer-chunne-ka-hisaab-aur-escalation)
+7. [AI ka kaam: urgency aur photo check](#7-ai-ka-kaam-urgency-aur-photo-check)
+8. [Backend ek-ek hissa](#8-backend-ek-ek-hissa)
+9. [API endpoints](#9-api-endpoints)
+10. [Database: MongoDB Atlas aur demo mode](#10-database-mongodb-atlas-aur-demo-mode)
+11. [Mobile app ek-ek hissa](#11-mobile-app-ek-ek-hissa)
+12. [Kya asli hai, kya abhi adhura](#12-kya-asli-hai-kya-abhi-adhura)
+13. [Chalane ka tareeka aur dikkatein](#13-chalane-ka-tareeka-aur-dikkatein)
+14. [Testing](#14-testing)
+15. [Mentor pooche to](#15-mentor-pooche-to)
+16. [App kyun, website kyun nahi?](#16-app-kyun-website-kyun-nahi)
+17. [App ko scale kaise karein](#17-app-ko-scale-kaise-karein)
+18. [Sarkar aur citizens tak kaise pahunchein](#18-sarkar-aur-citizens-tak-kaise-pahunchein)
+19. [App ko popular kaise banayein](#19-app-ko-popular-kaise-banayein)
+20. [Gamification kaise karein](#20-gamification-kaise-karein)
+21. [Agle 90 din ka plan](#21-agle-90-din-ka-plan)
+22. [Chhota shabdkosh](#22-chhota-shabdkosh)
 
 ---
 
-## 0. Is guide ko kaise padhein / How to read this guide
+## 0. Is guide ko kaise padhein
 
-### Hinglish mein
-
-- Agar bilkul naye ho: section 1, 2, 4 padho, phir seedha **section 5** (poori kahani). Wahi project ka dil hai.
-- Agar code samajhna hai: section 8 aur 9 mein har file ka kaam likha hai.
-- Agar presentation ya viva hai: section 11 (kya adhura hai) aur section 13 (sawaal-jawaab) zaroor padho. Imaandari se bataya hua adhura kaam, chhupaye hue adhure kaam se hamesha behtar lagta hai.
-- Kahani mein **"exact"** likha ho to woh number code se aaya hai (jaise 5 second, 6 second). **"Example"** likha ho to woh sirf samajhane ke liye hai (jaise insaan ko form bharne mein kitna time lagega).
-
-### In English
-
-- If you are brand new: read sections 1, 2 and 4, then jump to **section 5** (the full story). That is the heart of the project.
-- If you want to understand the code: sections 8 and 9 describe what every file does.
-- If you have a presentation or viva: read section 11 (what is unfinished) and section 13 (questions and answers). Honestly stated gaps always look better than hidden ones.
-- When the story says **"exact"**, the number comes from the code (like 5 seconds, 6 seconds). When it says **"example"**, it is only for understanding (like how long a person takes to fill a form).
+- **Bilkul naye ho:** section 1, 2, 4 padho, phir seedha **section 5** (poori kahani). Wahi project ka dil hai.
+- **Code samajhna hai:** section 8 aur 11 mein har hisse ka kaam likha hai.
+- **Viva ya presentation hai:** section 12 (kya adhura hai) aur 15 (sawaal-jawaab) zaroor padho. Imaandari se bataya hua adhura kaam, chhupaye hue adhure kaam se hamesha behtar lagta hai.
+- **Soch aage ki chahiye** (investors, mentor, government): sections 16 se 21.
+- Jahan **"exact"** likha hai, woh number code se aaya hai (jaise 5 second, 15 minute). Jahan **"example"** likha hai, woh sirf samajhane ke liye hai.
 
 ---
 
-## 1. Project kya hai / What the project is
-
-### Hinglish mein
+## 1. Project kya hai
 
 Socho aap Bengaluru ki sadak par ho aur ek kutta ghayal pada hai. Aapko nahi pata kise phone karein. Phone kar bhi do to pata nahi chalta ki koi aa raha hai ya nahi.
 
-Yeh app is problem ko ek jagah hal karta hai. Poora kaam 6 aasaan kadam mein hota hai:
+Yeh app is problem ko ek jagah hal karta hai. Poora kaam is tarah hota hai:
 
-1. **Aap report karte ho:** photo, GPS location, jaanwar ka type, aur thoda sa likha hua description.
-2. **Server** (woh computer jo saara kaam sambhalta hai) ek AI se poochta hai ki case kitna urgent hai: LOW, MEDIUM ya HIGH.
-3. **Server sabse sahi rescuer dhoondta hai:** jo paas ho, free ho, aur us jaanwar ko sambhal sake.
-4. **Rescuer ke phone par alert aata hai.** Rescuer Accept ya Decline karta hai.
-5. **Aap app mein dekh sakte ho** ki rescue kahan tak pahuncha (On the way, Reached, Picked up...).
-6. **Rescue khatam hone par** jaanwar ka ek permanent record (health profile) aur ek **QR code** ban jata hai. Agar yahi jaanwar dobara mile to QR scan karke uski purani history dekh sakte hain.
+1. **Aap report karte ho:** photo, GPS location, jaanwar ka type, aur chhota sa description.
+2. **Server photo jaanchta hai:** AI dekhta hai ki photo sach mein kisi asli jaanwar ki hai, internet se uthayi hui ya AI se banayi hui nahi.
+3. **Server AI se poochta hai** ki case kitna urgent hai: LOW, MEDIUM ya HIGH.
+4. **Server sabse sahi rescuer dhoondta hai:** jo paas ho, free ho, aur us jaanwar ko sambhal sake.
+5. **Rescuer ke phone par alert aata hai.** Rescuer Accept ya Decline karta hai.
+6. **Aap app mein dekh sakte ho** ki rescue kahan tak pahuncha (On the way, Reached, Picked up...), aur map par rescuer chalta hua dikhta hai.
+7. **Rescue khatam hone par** jaanwar ka permanent record aur ek **QR code** ban jata hai.
+8. Agar koi rescuer jawaab hi na de, to case **apne aap agle rescuer ko** jata hai, aur aakhir mein **coordinator** ke paas.
 
-Pehla version sirf **Bengaluru** ke liye hai. Team: Ridhi Kumari aur Nidhi Sharma. Mentor: Rohit Gupta Sir.
-
-### In English
-
-Imagine you are on a Bengaluru road and a dog is lying injured. You do not know whom to call. Even if you call, you cannot tell whether anyone is coming.
-
-This app solves that in one place, in 6 simple steps:
-
-1. **You report:** a photo, GPS location, the animal type, and a short description.
-2. The **server** (the computer that does all the work behind the screen) asks an AI how urgent the case is: LOW, MEDIUM or HIGH.
-3. **The server finds the best rescuer:** one who is nearby, free, and able to handle that animal.
-4. **The rescuer's phone gets an alert.** The rescuer taps Accept or Decline.
-5. **You can follow progress in the app** (On the way, Reached, Picked up...).
-6. **When the rescue ends,** a permanent animal record (health profile) and a **QR code** are created. If the same animal is found again, scanning the QR shows its history.
-
-The first version is for **Bengaluru** only. Team: Ridhi Kumari and Nidhi Sharma. Mentor: Rohit Gupta Sir.
+Pehla version sirf **Bengaluru** ke liye hai. Team: Ridhi Kumari aur Nidhi Sharma. Mentor: Rohit Gupta Sir. Project ka poora plan `final animal prd.pdf` (PRD) mein hai.
 
 ---
 
-## 2. Badi tasveer / The big picture
-
-### Hinglish mein
-
-Project ke do bade hisse hain, jaise ek restaurant ke do hisse:
-
-- **`mobile/`** = restaurant ka **dining hall**. Yahan user dikhta hai: screens, buttons, photos. Yeh React Native + Expo se bana hai, aur phone par chalta hai.
-- **`animal-rescue-backend/`** = restaurant ki **kitchen**. Yahan asli kaam hota hai: login check karna, AI se poochna, rescuer chunna, data save karna. Yeh Node.js + Express se bana hai.
-
-Phone aur kitchen ke beech baat **API** ke through hoti hai. API matlab: phone ek sawaal bhejta hai (jaise "mujhe saare cases do"), server jawaab deta hai. Phone ko kitchen ka andar ka kaam dekhna nahi padta.
-
-### In English
-
-The project has two big parts, like two parts of a restaurant:
-
-- **`mobile/`** = the **dining hall**. This is what the user sees: screens, buttons, photos. Built with React Native + Expo, runs on the phone.
-- **`animal-rescue-backend/`** = the **kitchen**. This is where the real work happens: checking logins, asking the AI, choosing a rescuer, saving data. Built with Node.js + Express.
-
-The phone and the kitchen talk through an **API**. An API is simply: the phone sends a question ("give me all the cases") and the server sends back an answer. The phone never needs to see how the kitchen works.
+## 2. Badi tasveer
 
 ```
-  CITIZEN PHONE                                          RESCUER PHONE
-  (mobile app)                                           (same mobile app,
-       |                                                  rescuer screens)
-       |  "yeh jaanwar ghayal hai"                              ^
-       v                                                        | "naya alert / status update"
- +--------------------------------------------------------------+
- |             SERVER  (animal-rescue-backend, port 5000)        |
- |                                                              |
- |   login check --> AI urgency --> best rescuer score          |
- |   --> alert (abhi console mein print) --> 5 min timer        |
- |   --> case ka timeline --> animal record + QR                |
- +-----------------------+--------------------------------------+
-                         |
-                         v
-        MongoDB (asli database)   YA   dev-store.json (demo mode)
+ Phone app (mobile/)  <------ HTTP + Socket.IO ------>  Backend (animal-rescue-backend/)
+ Citizen | Rescuer | Coordinator                         Express API + rules + live server
+                                                                 |
+                       +-----------------+----------------------+-------------------+
+                       |                 |                      |                   |
+                 MongoDB Atlas      Gemini AI            Cloudinary          Firebase FCM
+                 (ya demo mode)   (urgency + photo)     (photo storage)     (push alerts)
 ```
+
+| Hissa | Kahan | Kis se bana |
+|---|---|---|
+| Mobile app | [mobile/](mobile/) | React Native + Expo (SDK 57) |
+| Backend | [animal-rescue-backend/](animal-rescue-backend/) | Node.js + Express + Mongoose + Socket.IO |
+| Database | MongoDB Atlas (cloud) | ya demo mode (memory + ek file) |
+| AI | Google Gemini | urgency (text) aur photo check (vision) |
+| Photo storage | Cloudinary | dev mein local `public/uploads` |
+| Push alerts | Firebase Cloud Messaging | credentials aur native build chahiye |
+| Maps | Google Maps (`react-native-maps`) | API key aur dev build chahiye |
+
+**Do alag servers chalte hain** (yeh aksar confuse karta hai):
+
+| | Port | Kaam |
+|---|---|---|
+| **Backend** (Node.js + Express) | **5000** | Data aur logic: login, report, rescuer chunna, AI, database |
+| **Metro** (Expo dev server) | **8081** | Sirf app ka **code** phone tak pahunchana (development mein) |
+
+Metro ko "delivery truck" samjho (code laata hai), backend ko "kitchen" (asli kaam yahin). Final APK mein Metro nahi hota, par backend hamesha chahiye.
+
+**Node.js vs Express:** Node.js engine hai (JavaScript ko browser ke bahar chalata hai), Express uske upar ki library hai (routes aur API aasaan banati hai). `server.js` mein Node ka `http.createServer(app)` hai, `app.js` mein Express hai. Dono ko jodne se ek hi port 5000 par API aur Socket.IO dono chalte hain.
 
 ---
 
-## 3. Folder ka naksha / Folder map
-
-### Hinglish mein
-
-Har folder ka ek kaam hai. Yeh naksha yaad rakhoge to koi bhi file dhoondna aasaan hoga.
-
-### In English
-
-Every folder has one job. If you remember this map, finding any file becomes easy.
+## 3. Folder ka naksha
 
 ```
 Animal-Rescue-Application-Development/
-|-- README.md                      project ka parichay (plan + features)
-|-- study.md                       yeh file
-|
-|-- animal-rescue-backend/         KITCHEN (server)
-|   |-- server.js                  server ko chalu karne wali pehli file
-|   |-- package.json               kaun si libraries chahiye + commands (start, test, seed)
-|   |-- .env.example               secret settings ka namuna (asli .env git mein nahi jaata)
-|   |-- data/dev-store.json        demo mode ka saved data (khud banta hai, git mein nahi)
-|   |-- public/uploads/            upload ki hui photos yahan rakhi jati hain
-|   |-- scripts/seedRescuers.js    database mein nakli rescuers bharne ki script
+|-- README.md                  project ka plan + setup
+|-- study.md                   yeh file
+|-- final animal prd.pdf       PRD: poora requirement document
+|-- animal-rescue-backend/     KITCHEN (server)
+|   |-- server.js              server chalu karne wali pehli file
+|   |-- package.json           libraries + commands (start, dev, test, seed)
+|   |-- .env.example           secret settings ka namuna (asli .env git mein nahi)
+|   |-- data/dev-store.json    demo mode ka saved data (khud banta hai, git mein nahi)
+|   |-- public/uploads/        dev mein photos (git mein nahi)
+|   |-- scripts/seedRescuers.js   MongoDB mein nakli rescuers + citizen + coordinator
 |   |-- src/
-|   |   |-- app.js                 sab raaste (routes) jodta hai
-|   |   |-- socket.js              live (real-time) baat-cheet ka system
-|   |   |-- config/                db.js (database se jodna), jwt.js (login ka secret)
-|   |   |-- middleware/            auth.js (login guard), errorHandler.js, upload.js
-|   |   |-- routes/                10 files: kaun sa address kis controller ko jata hai
-|   |   |-- controllers/           8 files: har address ka asli kaam
-|   |   |-- services/              dispatchService, aiTriageService, notificationService
-|   |   |-- models/                5 files: data ka dhancha (User, Rescuer, Case, Animal, Escalation)
-|   |   |-- utils/                 devStore.js (demo memory), distance.js (doori ka hisaab)
-|   |   `-- data/                  emergencyContacts.js (Bengaluru ke helpline numbers)
-|   `-- tests/                     6 test files + runAllTests.js
-|
-`-- mobile/                        DINING HALL (phone app)
-    |-- index.js                   app ki entry
-    |-- App.js                     fonts load karta hai, navigation chalu karta hai
-    |-- app.json, package.json     app ki settings aur libraries
-    |-- assets/                    photos aur icons
+|   |   |-- app.js             Express app: security, routes, errors
+|   |   |-- socket.js          live (real-time) system
+|   |   |-- config/            db, jwt, cloudinary, firebase
+|   |   |-- middleware/        auth, rateLimiter, validation, upload, errorHandler
+|   |   |-- routes/            11 files: kaun sa address kis controller ko
+|   |   |-- controllers/       9 files: har address ka asli kaam
+|   |   |-- services/          5 files: dimaag wale bade kaam
+|   |   |-- models/            6 files: data ka dhancha
+|   |   |-- utils/             5 files: devStore, distance, pagination, rescuerLookup, checkedPhoto
+|   |   `-- data/emergencyContacts.js   Bengaluru ke 7 helpline
+|   `-- tests/                 10 test files + runAllTests.js
+`-- mobile/                    PHONE APP
+    |-- App.js, index.js       app ki shuruaat
+    |-- app.json, app.config.js   Expo settings (maps key yahin se)
+    |-- .env                   EXPO_PUBLIC_API_URL (backend ka address)
     `-- src/
-        |-- navigation/RootNavigator.js    sab 15 screens ka rasta
-        |-- screens/shared/                Welcome, Auth
-        |-- screens/citizen/               7 screens
-        |-- screens/rescuer/               6 screens
-        |-- components/                    baar-baar use hone wale tukde (button, header...)
-        |-- services/                      api.js, storage.js, location.js, mockTriage.js
-        |-- data/adoptablePets.js          adoption ke liye sample jaanwar
-        |-- theme.js                       rang, fonts, button sizes
-        `-- responsive.js                  alag-alag screen size ke liye naap
+        |-- navigation/RootNavigator.js   kaun si screen kab dikhani hai
+        |-- context/SessionContext.js     kaun login hai (yaad rakhta hai)
+        |-- screens/shared/       3: Welcome, Auth, ForgotPassword
+        |-- screens/citizen/      7: Home, ReportEmergency, ReportSubmitted, CaseTracking,
+        |                            MyReports, EmergencyContacts, Adoption
+        |-- screens/rescuer/      6: Home, RescueRequest, ActiveRescue, AnimalQr, Profile, History
+        |-- screens/coordinator/  7: Home, EscalatedCases, ActiveCases, CaseDetail,
+        |                            RescuerSelection, Rescuers, Profile
+        |-- components/           7: AppButton, Doodles, Heading, RescueMapView,
+        |                            ScreenBackground, ScreenHeader, SegmentedNav
+        |-- services/             9: api, socket, notifications, location, storage,
+        |                            dedupe, notify, rescuerErrors, mockTriage
+        |-- utils/coordinates.js  map ke liye coordinate ka hisaab
+        |-- data/adoptablePets.js purana sample data
+        `-- theme.js, responsive.js   rang, font, screen ke hisaab se size
 ```
 
----
-
-## 4. Teen kirdaar / The three roles
-
-### Hinglish mein
-
-| Kirdaar | Kaun hai | App mein kya kar sakta hai |
-|---|---|---|
-| **Citizen** | Koi bhi aam insaan jise ghayal jaanwar mila | Report karna, apna case track karna, emergency numbers dekhna, pet adopt karne ki request daalna. **Login zaroori nahi**: guest bhi report kar sakta hai. |
-| **Rescuer** | NGO ya volunteer jo jaanwar bachata hai | Alert dekhna, Accept/Decline, Online/Busy badalna, status aage badhana, medical notes likhna, rescue complete karna, QR dekhna |
-| **Coordinator / Admin** | Control room ka insaan | Jo case kisi ne nahi liya use haath se kisi ko dena, rescuer ko approve/reject karna, stats dekhna. **Yeh hissa abhi sirf server par hai**, mobile app mein iski screen nahi hai (section 11 dekho). |
-
-### In English
-
-| Role | Who they are | What they can do in the app |
-|---|---|---|
-| **Citizen** | Any ordinary person who found an injured animal | Report, track their case, see emergency numbers, send a pet adoption request. **Login is not required**: a guest can report too. |
-| **Rescuer** | An NGO or volunteer who saves animals | See alerts, Accept/Decline, switch Online/Busy, move the status forward, write medical notes, complete the rescue, view the QR |
-| **Coordinator / Admin** | Someone in the control room | Hand a stuck case to a rescuer manually, approve/reject rescuers, view stats. **This part exists only on the server for now**; the mobile app has no screen for it (see section 11). |
+Dhyan rakho ki **do `data/` folder** hain: `animal-rescue-backend/data/` (demo ka saved data, git mein nahi) aur `src/data/` (code ke andar ke helpline numbers).
 
 ---
 
-## 5. Poori kahani, minute by minute / The full story, minute by minute
+## 4. Teen kirdaar
 
-### Hinglish mein
+**Citizen (ya Guest)**
+- Bina login ke bhi report kar sakta hai (Guest).
+- Photo, location, jaanwar ka type bhejta hai; report ko track karta hai; emergency numbers dekhta hai; adoption ke liye jaanwar dekhta hai aur request bhejta hai.
+- Login karne par "My Reports" mein apni saari reports milti hain.
 
-Ek example lete hain. **Ananya** (demo citizen) shaam ko Indiranagar ki 100 Feet Road par ek ghayal kutta dekhti hai. **Rajesh** (demo rescuer) Bengaluru Animal Rescue Squad ka hai. Hum dekhenge ki har second kya hota hai.
+**Rescuer**
+- Sirf login ke baad. Alerts dekhta hai, Accept ya Decline karta hai, **Online/Busy** switch karta hai.
+- Active rescue mein status aage badhata hai, medical notes likhta hai, reporter ko call kar sakta hai, rescue complete karta hai.
+- Profile aur History dekhta hai.
+- Ek samay mein **ek hi rescue**.
 
-Dhyan do: **insaan ke time** (jaise "30 second form bharna") sirf example hain. **Machine ke time** jahan "exact" likha hai, woh code mein likhe hain.
+**Coordinator / Admin**
+- Control room wala insaan. Ab iske liye **mobile app mein 7 screens** hain.
+- Dashboard stats (total, escalated, active, completed, available rescuers), atke hue cases, haath se rescuer assign karna, rescuer directory.
+- Is account ko public sign-up se nahi banaya ja sakta, sirf `npm run seed` se (ya database mein seedha).
 
-### In English
-
-Let us follow one example. **Ananya** (the demo citizen) sees an injured dog on 100 Feet Road, Indiranagar in the evening. **Rajesh** (the demo rescuer) belongs to Bengaluru Animal Rescue Squad. We will see what happens at every moment.
-
-Note: **human times** (like "30 seconds to fill the form") are only examples. **Machine times** marked "exact" are written in the code.
-
----
-
-### Minute 0:00. App khulti hai / The app opens
-
-**Hinglish mein**
-
-1. `mobile/index.js` Expo ko bolta hai: "App.js se shuru karo".
-2. `App.js` do fonts load karta hai: **Cormorant SC** (heading ke liye) aur **Caveat** (haath se likhe jaise subtitle ke liye).
-3. Jab tak fonts nahi aate, ek chhota gola (spinner) ghoomta hai. Isse text pehle galat font mein dikhkar badalta nahi (flash nahi hota).
-4. Agar font load fail ho jaye to app rukti nahi, system ka font use kar leti hai.
-5. Phir `RootNavigator` khulta hai. Yeh ek "rasta-batane wala" hai: 15 screens ki list rakhta hai aur batata hai ki kaun si screen kab dikhani hai. Pehli screen **Welcome**.
-
-**In English**
-
-1. `mobile/index.js` tells Expo: "start from App.js".
-2. `App.js` loads two fonts: **Cormorant SC** (for headings) and **Caveat** (for handwriting-style subtitles).
-3. Until the fonts arrive, a small spinner turns. This stops text from first showing in the wrong font and then changing (no flash).
-4. If a font fails to load, the app does not get stuck; it uses the system font.
-5. Then `RootNavigator` opens. It is like a signpost: it holds the list of 15 screens and decides which one shows when. The first screen is **Welcome**.
+**Role ka niyam:** app mein har role ki **alag screens ki list** hai ([RootNavigator.js](mobile/src/navigation/RootNavigator.js)). Citizen ke andar rescuer ka koi screen exist hi nahi karta. Sirf screen chhupana kaafi nahi, isliye **server bhi har protected address par role check karta hai** (galat role ko `403`).
 
 ---
 
-### Minute 0:10. Welcome screen / Welcome screen
+## 5. Poori kahani, step by step
 
-**Hinglish mein**
+Ek example: **Ananya** (citizen) Indiranagar ki 100 Feet Road par ek ghayal kutta dekhti hai. **Rajesh** ek rescuer hai. Neeche **MongoDB mode** (poora flow) ki kahani hai. Demo mode ka fark aakhir mein hai.
 
-Welcome screen par ek painted dog-aur-kitten ki tasveer hai aur teen button:
+### Step 1. App khulti hai
+1. `App.js` do fonts load karta hai (Cormorant SC, Caveat). Tab tak spinner dikhta hai.
+2. `SessionProvider` phone se saved login (token + profile) padhta hai.
+3. `RootNavigator` dekhta hai: login nahi to Welcome; rescuer to rescuer screens; coordinator to coordinator screens; baaki citizen screens.
 
-| Button | Kahan le jata hai |
+### Step 2. Welcome aur login
+- **"I am a Citizen"** seedha report karne deta hai, bina account ke.
+- Login screen par role chuna jata hai. Galat darwaze se ghusne par saaf message milta hai ("This is a rescuer account...").
+- **Forgot password:** phone daalo, reset code lo, naya password daalo. Code **15 minute** chalta hai, ek baar hi use hota hai. (Production mein SMS gateway chahiye, neeche section 12.)
+
+### Step 3. Report form (photo sabse pehle)
+1. Ananya **camera** ya **gallery** se photo leti hai.
+2. App photo ko **turant server par bhejti hai** (`POST /upload`). Server AI se jaanchta hai ki photo asli jaanwar ki hai ya nahi (section 7).
+3. **Pass hui** to photo store hoti hai (Cloudinary, ya dev mein local) aur ek URL milta hai. **Fail hui** (selfie, screenshot, internet ki photo, AI-banayi hui) to "Invalid image" aur wajah dikhti hai, aur naya photo maangti hai.
+4. Agar **check chal hi na paye** (net slow, AI service down), to "Try again" ya "photo ke bina bhejo" ka option aata hai. Emergency kabhi atakti nahi.
+5. Phir jaanwar ka type chunna, description likhna (optional), aur **"Get my current location"**. Address phone ke geocoder se, aur wo na chale to OpenStreetMap se aata hai.
+
+### Step 4. Submit dabana
+- App `POST /reports` bhejti hai. Isme ek **`clientRequestId`** hoti hai (har form ki ek unique chaabi), aur sirf **checked photo ka URL** jata hai.
+- `sendingRef` double-tap rokta hai. Report ka timeout **30 second** hai kyunki AI aur dispatch mein time lagta hai.
+- Agar net toot jaye aur Ananya dobara Submit dabaye, to wahi chaabi phir jaati hai, aur server **purana case hi wapas deta hai**, naya nahi banata.
+
+### Step 5. Server report ko sambhalta hai ([reportController.js](animal-rescue-backend/src/controllers/reportController.js))
+1. `reportLimiter` (25 reports har 15 minute, har IP se) → `reportValidation` → `optionalProtect` (guest ya citizen pehchano).
+2. Zaroori cheezein check: `animalType`, `latitude`, `longitude`.
+3. **Photo ka address** check: sirf wahi URL chalega jo upload route ne banaya ho (`isCheckedPhotoUrl`). Koi bhi aur link ya phone ka path **refuse**.
+4. **Duplicate check** (ek time par ek hi kaam, `withLock`): chaabi se, ya chaabi na ho to "same insaan + same jaanwar + same text + 100 meter ke andar + pichhle 5 minute".
+5. **AI urgency** (text se): LOW, MEDIUM ya HIGH + safe salaah (section 7).
+6. **Case save** (timeline mein pehli entry: "reported").
+7. **Dispatch** (sirf tab jab MongoDB juda ho): sabse achha rescuer chuna jata hai (section 6).
+8. Socket par "case_created" event, aur app ko `201` jawab.
+
+### Step 6. Rescuer ko alert
+- Case `assigned` ho jata hai. **Escalation** ka ek record banta hai (status `pending`, 5 minute baad ki `expiresAt`).
+- **Push notification:** agar Firebase configure hai aur rescuer ke paas FCM token hai, to asli push jata hai. Warna sirf server ke console mein print hota hai.
+- Rescuer ka app **har 8 second** mein `GET /dispatch/nearby` poochta hai, to alert list mein bhi dikh jata hai. Push tap karne par seedha `RescueRequest` screen khulti hai.
+
+### Step 7. Rajesh Accept karta hai
+- `POST /dispatch/:id/accept`. Server check karta hai: login rescuer hai? case usi ko assigned hai? pehle se koi active rescue to nahi?
+- Case `accepted` ho jata hai, Rajesh **busy** (`available: false`, `activeCaseId`), escalation `accepted`, aur **response time second mein save** hota hai (analytics ke kaam aayega).
+
+### Step 8. Live tracking
+- `ActiveRescue` screen **Socket.IO** se case ke "room" mein judti hai.
+- Jab tak status `accepted` se `animal_picked_up` ke beech ho, rescuer ka phone **lagbhag har 5 second** GPS bhejta hai (agar 5 meter se kam hile to nahi, par 15 second mein ek baar zaroor).
+- Server us case ke room mein location phailata hai, aur Ananya ke phone par **map par rescuer ka marker** chalta dikhta hai. Server har room mein jaane se pehle **JWT aur role check** karta hai (citizen sirf apna case, rescuer sirf apna assigned case).
+- Agar socket toot jaye, to app apne aap **har 6 second ka polling** shuru kar deti hai.
+
+### Step 9. Status ki seedhi
+Rescuer ek-ek kadam aage badhata hai:
+
+`reported → assigned → accepted → on_the_way → reached_location → animal_picked_up → at_shelter → treatment_started → completed` (ya `cancelled`)
+
+Niyam ([caseController.js](animal-rescue-backend/src/controllers/caseController.js)):
+- Sirf **assigned rescuer** badal sakta hai.
+- **Accept** sirf Accept button se hota hai, status se nahi.
+- **Peeche** nahi ja sakte, **reopen** nahi kar sakte.
+- Ek hi status do baar (double-tap) kuch nahi badalta.
+- Har badlav ka **timestamp, note aur kisne badla** timeline mein jata hai.
+
+### Step 10. Complete hone par
+- Rescuer **free** ho jata hai aur uska `completedCasesCount` +1.
+- Case ki baaki pending escalations `cancelled`.
+- **Animal record** banta hai (type, photo, jagah, tareekh, notes) aur ek **QR code image** (`qrcode` library se).
+- Rescuer seedha **QR screen** par jata hai.
+
+### Agar koi Accept na kare
+1. Rescuer 1 ne decline kiya, ya **5 minute** mein jawab nahi diya → agla best rescuer.
+2. Zyada se zyada **3 koshish**.
+3. Phir case `reported` par wapas, timeline mein "escalated_to_coordinator", aur coordinator ke dashboard mein "Escalated Cases" mein aata hai.
+4. Coordinator **haath se** rescuer chunta hai (`RescuerSelection` screen → `POST /coordinator/cases/:id/assign`).
+
+### Demo mode mein fark
+Agar MongoDB nahi juda, to **auto dispatch nahi chalta** (`reportController` mein `isDbConnected()` ki shart hai). Report `reported` rehti hai aur **har rescuer ko khula case dikhta hai**. Baaki sab (login, report, accept, status, QR) chalta hai.
+
+### Yaad rakhne wale numbers (exact, code se)
+
+| Cheez | Number |
 |---|---|
-| **Sign In / Create Profile** | Auth screen (login ya naya account) |
-| **I am a Citizen** | Seedha CitizenHome, **bina login ke** |
-| **I am a Rescuer / Volunteer** | Login screen (rescuer chuna hua). **Rescuer ke screens sirf login ke baad khulte hain.** |
-
-Matlab emergency mein koi account banane mein time waste na kare. Ananya chahe to login kar sakti hai, ya seedha "I am a Citizen" dabakar report kar sakti hai. Lekin rescuer ka darwaza bina login ke band hai.
-
-**Dhyan do (role ka niyam):** app mein ab do alag "taraf" hain. Guest ya citizen ko sirf **citizen ke screens** milte hain, aur rescuer ko sirf **rescuer ke screens**. Citizen ke andar "Rescuer Portal" naam ka koi tab nahi hai. Rescuer login karte hi uski apni side khulti hai. Dusri side par jaane ke liye pehle **Sign out** karna padta hai. Yeh sirf screen chhupana nahi hai: server bhi har rescuer-wale raaste par role check karta hai (citizen ko `403` milta hai).
-
-**In English**
-
-The Welcome screen shows a painted illustration of a dog and a kitten and three buttons:
-
-| Button | Where it goes |
-|---|---|
-| **Sign In / Create Profile** | The Auth screen (login or new account) |
-| **I am a Citizen** | Straight to CitizenHome, **without login** |
-| **I am a Rescuer / Volunteer** | The login screen (rescuer pre-selected). **Rescuer screens open only after login.** |
-
-The idea: in an emergency nobody should waste time creating an account. Ananya can log in, or tap "I am a Citizen" and report right away. The rescuer door, however, is closed without a login.
-
-**Note (the role rule):** the app now has two separate "sides". A guest or citizen gets only the **citizen screens**, and a rescuer gets only the **rescuer screens**. There is no "Rescuer Portal" tab inside the citizen side. A rescuer who logs in lands on their own side, and has to **Sign out** to use the other one. This is not just hiding screens: the server also checks the role on every rescuer route (a citizen gets `403`).
+| AI urgency ka intezaar | 5 second |
+| Photo check, ek koshish / poora | 8 second / 20 second (ek retry ke saath) |
+| App ka report timeout / upload timeout | 30 second / 45 second |
+| Rescuer ko jawab dene ka time | 5 minute (`ESCALATION_TIMEOUT_MS=300000`) |
+| Background escalation checker | har 15 second |
+| Atka hua "processing" lock theek karna | 2 minute baad |
+| Zyada se zyada dispatch koshish | 3 |
+| Rescuer ki max doori (score mein) | 50 km |
+| Live location | lagbhag har 5 second |
+| Citizen tracking polling (socket na ho to) / rescuer home | 6 second / 8 second |
+| Login token / password reset token | 7 din / 15 minute |
+| Rate limit: login, report, upload, triage | 30, 25, 30, 35 har 15 minute har IP se |
 
 ---
 
-### Minute 0:20. Login ya Sign up (agar Ananya karna chahe) / Login or sign up (if Ananya chooses)
+## 6. Rescuer chunne ka hisaab aur escalation
 
-**Hinglish mein**
+Code: [dispatchService.js](animal-rescue-backend/src/services/dispatchService.js).
 
-**Phone par (AuthScreen):**
+**Pehle chhaanta jata hai:** sirf woh rescuer jo `available: true` hon, jinka `activeCaseId` khali ho, aur jinhe is case mein pehle alert na gaya ho.
 
-1. Do tab hain: **Sign In** aur **Create Account**. Role chuno: Citizen ya Rescuer.
-2. Fields: phone, password. Naya account ho to naam bhi. Rescuer ho to organization ka naam (optional) aur kaun se jaanwar sambhal sakta hai (dog, cat, cattle, bird, wildlife; kam se kam ek hamesha selected rehta hai).
-3. Do chhote button hain, **Fill Demo Citizen** aur **Fill Demo Rescuer**, jo demo phone/password khud bhar dete hain. Pehle app server ke `/health` se poochti hai ki woh demo mode mein hai ya MongoDB se juda hai, aur usi hisaab se sahi account bharti hai.
-4. Submit dabane par pehle check hota hai ki phone aur password khali to nahi (naya account ho to naam bhi).
-5. Phir `api.login` ya `api.register` server ko bulata hai.
+**Phir score (1.0 mein se):**
 
-**Server par (`authController.js`):**
-
-*Register karte waqt:*
-1. name, phone, password, role chahiye. Role sirf citizen / rescuer / coordinator / admin mein se ho sakta hai.
-2. Phone ke aas-paas ki khali jagah hata di jati hai (`trim`).
-3. Agar yeh phone pehle se hai to "already exists" ka error.
-4. Password ko seedha save **nahi** karte. `bcrypt` use karke uska "hash" banate hain: ek aisi garbled string jisse wapas asli password nahi nikal sakta. Isse agar data leak bhi ho jaye to log asli password nahi dekh paate.
-5. User save hota hai. Agar role rescuer hai to saath mein ek **Rescuer profile** bhi banti hai: default organization "Independent Rescuer", default jaanwar dog aur cat, default location central Bengaluru (12.9716, 77.5946).
-6. Ek **token** (JWT) banta hai. Isme user ki id aur role hoti hai, aur yeh **7 din** tak chalta hai (`JWT_EXPIRES_IN` se badal sakte ho). Token ek "entry pass" jaisa hai: phone ise har agle sawaal ke saath dikhata hai.
-
-*Login karte waqt:*
-1. Phone se user dhoondta hai, phir `bcrypt.compare` se password match karta hai.
-2. Galat phone ho ya galat password, dono mein **ek hi message** aata hai: "Invalid phone or password". Isse koi andaza nahi laga sakta ki kaunsa galat tha.
-
-**Wapas phone par:** token `AsyncStorage` mein `user_token` naam se, aur user ki details `user_profile` naam se save hoti hain. Phir app ka "session" (kaun login hai) badal jata hai, aur app **apne aap** role ki apni side khol deti hai: citizen ko `CitizenHome`, rescuer ko `RescuerHome`. Us side mein dusri side ke screens maujood hi nahi hote, isliye back dabane par login screen par wapas nahi jaate. Ek aur niyam: agar aap "Rescuer" chunkar citizen account se login karo (ya ulta), to login **nahi hota** aur message aata hai "This is a citizen account. Choose Citizen above". App band-chalu karne par bhi login yaad rehta hai (`SessionContext`), aur 7 din baad token expire hone par app khud Sign out kar deti hai.
-
-**In English**
-
-**On the phone (AuthScreen):**
-
-1. Two tabs: **Sign In** and **Create Account**. Pick a role: Citizen or Rescuer.
-2. Fields: phone, password. For a new account, also name. For a rescuer, also the organization name (optional) and which animals they can handle (dog, cat, cattle, bird, wildlife; at least one always stays selected).
-3. Two small buttons, **Fill Demo Citizen** and **Fill Demo Rescuer**, fill in the demo phone and password for you. The app first asks the server's `/health` whether it is in demo mode or connected to MongoDB, and fills the matching account.
-4. On submit, it first checks that phone and password are not empty (and name, for a new account).
-5. Then `api.login` or `api.register` calls the server.
-
-**On the server (`authController.js`):**
-
-*When registering:*
-1. It needs name, phone, password and role. Role must be one of citizen / rescuer / coordinator / admin.
-2. Spaces around the phone number are removed (`trim`).
-3. If this phone already exists, it returns an "already exists" error.
-4. The password is **not** saved as it is. `bcrypt` turns it into a "hash": a scrambled string from which the real password cannot be recovered. So even if the data leaks, people cannot see real passwords.
-5. The user is saved. If the role is rescuer, a **Rescuer profile** is also created: default organization "Independent Rescuer", default animals dog and cat, default location central Bengaluru (12.9716, 77.5946).
-6. A **token** (JWT) is made. It holds the user's id and role and lasts **7 days** (changeable with `JWT_EXPIRES_IN`). A token is like an entry pass: the phone shows it with every later request.
-
-*When logging in:*
-1. It finds the user by phone, then checks the password with `bcrypt.compare`.
-2. A wrong phone and a wrong password give the **same message**: "Invalid phone or password". Nobody can guess which one was wrong.
-
-**Back on the phone:** the token is saved in `AsyncStorage` under `user_token`, and the user's details under `user_profile`. Then the app's "session" (who is logged in) changes, and the app **opens that role's own side by itself**: `CitizenHome` for a citizen, `RescuerHome` for a rescuer. The screens of the other side do not exist in that side, so pressing Back does not return to the login screen. One more rule: if you pick "Rescuer" but log in with a citizen account (or the reverse), the login is **refused** with "This is a citizen account. Choose Citizen above". The login is remembered when the app restarts (`SessionContext`), and when the 7-day token expires the app signs out by itself.
-
----
-
-### Minute 0:40. Citizen Home / Citizen Home
-
-**Hinglish mein**
-
-CitizenHome par:
-
-- Upar "Hello, Ananya Sharma" (naam `user_profile` se aata hai; login nahi hai to "Hello, Citizen").
-- Ek bada narangi **"Report Emergency Now"** button.
-- Do chhote card: **My Reports** aur **Emergency Contacts**.
-- Ek **Adopt a Pet** card.
-- Neeche **Your Recent Reports**: sirf **aapki apni** pehli 3 reports. Login ho to server se (`api.getMyReports`), guest ho to is phone mein saved reports (unka live status server se). Har card par status ka badge asli stage dikhata hai: *FINDING A RESCUER*, *RESCUER ACCEPTED*, *ON THE WAY*, *REACHED*, *PICKED UP*, *AT SHELTER / VET*, *COMPLETED*, *CANCELLED*.
-- Neeche kheenchne par (pull to refresh) list dobara aati hai.
-
-**In English**
-
-On CitizenHome:
-
-- At the top "Hello, Ananya Sharma" (the name comes from `user_profile`; if not logged in, "Hello, Citizen").
-- A big orange **"Report Emergency Now"** button.
-- Two small cards: **My Reports** and **Emergency Contacts**.
-- An **Adopt a Pet** card.
-- Below, **Your Recent Reports**: only **your own** first 3 reports. When logged in they come from the server (`api.getMyReports`); as a guest they come from this phone (with live status from the server). Each card's badge shows the real stage: *FINDING A RESCUER*, *RESCUER ACCEPTED*, *ON THE WAY*, *REACHED*, *PICKED UP*, *AT SHELTER / VET*, *COMPLETED*, *CANCELLED*.
-- Pulling the list down refreshes it.
-
----
-
-### Minute 1:00. Report form bharna / Filling the report form
-
-**Hinglish mein**
-
-Ananya "Report Emergency Now" dabati hai. `ReportEmergencyScreen` khulta hai. Yahan chaar cheezein hoti hain:
-
-1. **Photo.** Photo box dabane par pehle phone se *permission* maangi jati hai. Mil jaye to **gallery** khulti hai (camera nahi; code mein `launchImageLibraryAsync` hai), photo crop karne ka option hota hai, aur quality 0.8 rakhi jati hai.
-2. **Animal type.** Chips: Dog, Cat, Cow, Bird, Monkey, Other.
-3. **Description** (optional): jaise "left hind leg se khoon aa raha hai".
-4. **Location.** "Get my current location" dabane par:
-   - Pehle location ki permission maangi jati hai.
-   - Phir check hota hai ki phone ka GPS on hai ya nahi. Off ho to saaf message: "GPS is switched off".
-   - Phir `getCurrentCoordinates()` GPS se sahi jagah nikalta hai (high accuracy). GPS ko lock hone mein **15 second tak** intezaar karta hai (exact). Na mile to phone ki **last known jagah** use karta hai.
-   - Phir `reverseGeocode()` coordinates (jaise 12.9784, 77.6408) ko padhne layak address mein badalta hai (jaise "100 Feet Rd, Indiranagar, Bengaluru"). Pehle phone ka apna geocoder try hota hai, na chale to **OpenStreetMap (Nominatim)** se poochta hai.
-   - Agar sab fail ho to ek button aata hai **"central Bengaluru use karo"** (approximate jagah), taaki desktop browser par testing bhi ho sake.
-
-**In English**
-
-Ananya taps "Report Emergency Now". `ReportEmergencyScreen` opens. Four things happen here:
-
-1. **Photo.** Tapping the photo box first asks the phone for *permission*. If granted, the **gallery** opens (not the camera; the code uses `launchImageLibraryAsync`), with a crop option and quality set to 0.8.
-2. **Animal type.** Chips: Dog, Cat, Cow, Bird, Monkey, Other.
-3. **Description** (optional): like "bleeding from the left hind leg".
-4. **Location.** Tapping "Get my current location":
-   - First it asks for location permission.
-   - Then it checks that the phone's GPS is on. If off, a clear message: "GPS is switched off".
-   - Then `getCurrentCoordinates()` reads the exact spot from GPS (high accuracy). It waits up to **15 seconds** for the GPS to lock (exact). If it cannot, it uses the phone's **last known position**.
-   - Then `reverseGeocode()` turns coordinates (like 12.9784, 77.6408) into a readable address (like "100 Feet Rd, Indiranagar, Bengaluru"). It tries the phone's own geocoder first, and if that does not work, asks **OpenStreetMap (Nominatim)**.
-   - If everything fails, a button appears: **"use central Bengaluru"** (an approximate spot), so testing on a desktop browser also works.
-
----
-
-### Minute 1:30. Submit dabana / Pressing Submit
-
-**Hinglish mein**
-
-`submitReport` pehle teen cheezein check karta hai. Koi bhi kam ho to alert aata hai aur aage nahi badhta:
-
-- photo nahi? "Please add a photo".
-- animal type nahi? "Please select the animal type".
-- location nahi? "Please allow location access".
-
-Sab theek ho to:
-
-1. Saved `user_profile` se naam aur phone nikalta hai (guest ho to "Citizen Reporter" aur khali phone).
-2. `api.submitReport(...)` server ko `POST /reports` bhejta hai. Isme: animalType, description, photoUrl, latitude, longitude, address, reporterName, reporterPhone.
-
-**api.js ka `request()` har sawaal ke saath yeh karta hai:**
-
-- Pehle dekhta hai ki abhi-abhi server "offline" to nahi nikla tha. Agar pichhle **5 second** mein offline nikla tha to naya sawaal bheje bina turant error de deta hai (taaki har call apna alag timeout na jhele).
-- `AsyncStorage` se token nikalkar `Authorization: Bearer <token>` header laga deta hai.
-- Sawaal ko **6 second** (exact) ka timer deta hai. 6 second mein jawaab na aaye to rok deta hai.
-- Server ne error diya to uska likha hua message dikhata hai. Network hi na mile to saaf message: "Cannot reach the server. Make sure the backend is running and your phone is on the same Wi-Fi".
-
-**Server ka address phone ko kaise pata chalta hai?** App PC se `http://<PC ka IP>:8081` par load hoti hai. `api.js` yeh IP wahin se padh leta hai aur backend ke liye `http://<wahi IP>:5000/api/v1` banata hai. Isse Wi-Fi badalne par bhi kaam chalta hai. Na mile to `10.110.153.199` fallback hai. Chaho to `EXPO_PUBLIC_API_URL` se pura address khud de sakte ho.
-
-**In English**
-
-`submitReport` first checks three things. If any is missing, an alert shows and it stops:
-
-- no photo? "Please add a photo".
-- no animal type? "Please select the animal type".
-- no location? "Please allow location access".
-
-If all is fine:
-
-1. It reads the name and phone from the saved `user_profile` (for a guest: "Citizen Reporter" and an empty phone).
-2. `api.submitReport(...)` sends `POST /reports` to the server with: animalType, description, photoUrl, latitude, longitude, address, reporterName, reporterPhone.
-
-**What `request()` in api.js does with every call:**
-
-- It first checks whether the server was found "offline" a moment ago. If it was found offline in the last **5 seconds**, it fails immediately without sending (so every call does not wait for its own timeout).
-- It takes the token from `AsyncStorage` and adds the header `Authorization: Bearer <token>`.
-- It sets a **6-second** timer (exact). If no answer comes in 6 seconds, the call is stopped.
-- If the server returns an error, its message is shown. If there is no network at all, a clear message: "Cannot reach the server. Make sure the backend is running and your phone is on the same Wi-Fi".
-
-**How does the phone know the server's address?** The app loads from the PC at `http://<PC's IP>:8081`. `api.js` reads that IP from there and builds `http://<same IP>:5000/api/v1` for the backend. So it keeps working when the Wi-Fi changes. If that fails, `10.110.153.199` is the fallback. You can also give the full address with `EXPO_PUBLIC_API_URL`.
-
----
-
-### Minute 1:31. Server report ko sambhalta hai / The server handles the report
-
-**Hinglish mein**
-
-Sawaal server tak pahunchta hai. Yeh sab kuch hi milliseconds mein hota hai (AI wala hissa chhodkar):
-
-| Kadam | Kya hota hai | Kaun si file |
+| Cheez | Weight | Kaise |
 |---|---|---|
-| 1 | `app.js` ke "darwaze" sawaal ko padhne layak banate hain: `cors` (kisi bhi phone/website ko baat karne deta hai), `express.json` (bheja hua data samajhta hai, 10 MB tak) | `src/app.js` |
-| 2 | Address `/api/v1/reports` hai, to `routes/reports.js` use `optionalProtect` guard se guzarta hai. Token hai aur sahi hai to user pehchan liya jata hai. Token nahi ya galat ho to **guest** maana jata hai, report phir bhi chalti hai. | `middleware/auth.js` |
-| 3 | `reportController.createReport` check karta hai ki animalType, latitude, longitude teeno aaye hain. Nahi to **400 error** aur saaf message. | `controllers/reportController.js` |
-| 4 | Agar phone ne khud valid urgency (LOW/MEDIUM/HIGH) nahi bheji, to **AI se poochta hai** (section 7). | `services/aiTriageService.js` |
-| 5 | Ek **Case** banta hai: animalType chhote akshar mein, location (lat, long, address), urgency, status **`reported`**, aur **timeline** ki pehli entry: "Emergency rescue reported. AI Urgency: HIGH". | `controllers/reportController.js` |
-| 6 | Case **save** hota hai: MongoDB connected hai to wahan; nahi to memory store mein (demo mode, section 10). | `utils/devStore.js` |
-| 7 | **Sirf agar MongoDB connected hai**, to turant `dispatchService.dispatchCase` chalta hai: sabse sahi rescuer chunna (section 6). | `services/dispatchService.js` |
-| 8 | Case ka poora roop (rescuer aur citizen ke naam ke saath) wapas nikalta hai. | `reportController.js` |
-| 9 | Socket.IO se `case_created` event bhejta hai (jo sun raha ho use mil jata hai). | `socket.js` |
-| 10 | **201** jawaab: success, case, `guidance` (AI ki safe salaah), aur dispatch ki jaankari. | `reportController.js` |
+| Doori | 40% | Jitna paas utna zyada. 50 km ya zyada = 0. |
+| Availability | 30% | Online aur free. |
+| Jaanwar ka type | 20% | Kya rescuer ki `animalsHandled` list mein hai? |
+| Pichhla response rate | 10% | `responseRate` (default 0.9). |
 
-**In English**
+AI ki urgency isme **nahi** judti.
 
-The request reaches the server. All of this takes only a few milliseconds (except the AI part):
+**Example** (seed ke rescuers, ek kutte ka case Indiranagar mein, maine asli function chalaya):
 
-| Step | What happens | Which file |
-|---|---|---|
-| 1 | The "doors" in `app.js` make the request readable: `cors` (lets any phone/website talk to the server), `express.json` (understands the data sent, up to 10 MB) | `src/app.js` |
-| 2 | The address is `/api/v1/reports`, so `routes/reports.js` passes it through the `optionalProtect` guard. If a valid token is present, the user is recognised. If the token is missing or wrong, the user is treated as a **guest** and the report still works. | `middleware/auth.js` |
-| 3 | `reportController.createReport` checks that animalType, latitude and longitude all arrived. If not, a **400 error** with a clear message. | `controllers/reportController.js` |
-| 4 | If the phone did not send a valid urgency (LOW/MEDIUM/HIGH), it **asks the AI** (section 7). | `services/aiTriageService.js` |
-| 5 | A **Case** is built: animalType in lowercase, location (lat, long, address), urgency, status **`reported`**, and the first **timeline** entry: "Emergency rescue reported. AI Urgency: HIGH". | `controllers/reportController.js` |
-| 6 | The case is **saved**: in MongoDB if connected, otherwise in the memory store (demo mode, section 10). | `utils/devStore.js` |
-| 7 | **Only if MongoDB is connected**, `dispatchService.dispatchCase` runs right away to choose the best rescuer (section 6). | `services/dispatchService.js` |
-| 8 | The full case (with rescuer and citizen names) is read back. | `reportController.js` |
-| 9 | A `case_created` event goes out through Socket.IO (anyone listening gets it). | `socket.js` |
-| 10 | A **201** reply: success, the case, `guidance` (the AI's safe advice), and dispatch details. | `reportController.js` |
-
----
-
-### Minute 1:35. "Report Submitted" screen / "Report Submitted" screen
-
-**Hinglish mein**
-
-Phone ko jawaab mil gaya. Ab:
-
-1. Report phone ki apni memory (`AsyncStorage`, key `@animal_rescue_reports`) mein bhi save hoti hai, status "In Progress" ke saath. Isi se **My Reports** screen bharti hai.
-2. `ReportSubmittedScreen` khulta hai: hara tick, "Report Submitted", "Finding a suitable rescuer", aur ek **AI Urgency Assessment** card jisme urgency (jaise HIGH) aur safe guidance dikhte hain, jaise *"Keep a safe distance. Do not move the animal unless in immediate road danger."*
-3. **"View Case Tracking"** button Ananya ko live status wali screen par le jata hai.
-
-**Agar server mila hi nahi** (Wi-Fi nahi, backend band, ya 30 second mein jawaab nahi): ab app jhoothi "Submitted" screen **nahi** dikhati. Ek saaf message aata hai "Report not sent" aur aap wahi form se dobara Submit kar sakte ho. Aisa isliye ki emergency mein insaan ko pata hona chahiye ki report sach mein gayi ya nahi.
-
-**Duplicate kaise rokte hain:** har report form ke saath ek alag **key** (`clientRequestId`) jaati hai. Submit dabate hi button band ho jata hai ("Sending report..."). Phir bhi agar do request ek hi key ke saath pahunchen (double tap, ya slow net par retry), to server pehle wala case hi wapas deta hai, naya nahi banata. Report bhejne ka timeout 30 second hai, kyunki AI check aur rescuer dhoondne mein kuch second lagte hain.
-
-**Purana app build (bina key ke):** agar phone par purana JavaScript bundle chal raha ho to key nahi aati. Tab server khud pehchanta hai: **wahi insaan + wahi janwar + wahi description + 100 meter ke andar + pichhle 5 minute mein + case abhi khula hai** to naya case nahi banta, pehla wapas milta hai. Ek hi insaan ki ek saath aayi requests server par ek-ek karke chalti hain, taaki do request ek saath check se na nikal jayein.
-
-**In English**
-
-The phone got its answer. Now:
-
-1. The report is also saved in the phone's own memory (`AsyncStorage`, key `@animal_rescue_reports`) with status "In Progress". This is what fills the **My Reports** screen.
-2. `ReportSubmittedScreen` opens: a green tick, "Report Submitted", "Finding a suitable rescuer", and an **AI Urgency Assessment** card showing the urgency (like HIGH) and safe guidance, such as *"Keep a safe distance. Do not move the animal unless in immediate road danger."*
-3. The **"View Case Tracking"** button takes Ananya to the live status screen.
-
-**If the server could not be reached at all** (no Wi-Fi, backend off, or no reply in 30 seconds): the app no longer shows a fake "Submitted" screen. It shows a clear "Report not sent" message and you can tap Submit again from the same form. This is because in an emergency a person must know whether the report really went.
-
-**How duplicates are stopped:** every report form carries its own **key** (`clientRequestId`). The button locks as soon as it is tapped ("Sending report..."). Even so, if two requests with the same key reach the server (a double tap, or a retry on a slow connection), the server returns the first case instead of creating a new one. The report request waits up to 30 seconds, since the AI check and finding a rescuer take a few seconds.
-
-**Older app build (no key):** if the phone is still running an old JavaScript bundle, no key is sent. The server then recognises a repeat itself: **same person + same animal + same description + within 100 m + in the last 5 minutes + the case is still open** returns the first case instead of creating a new one. Requests from the same sender are processed one at a time on the server, so two requests arriving together cannot both pass the check.
-
----
-
-### Minute 1:40. Rescuer ke phone par alert / The alert on the rescuer's phone
-
-**Hinglish mein**
-
-Rajesh ne `RescuerHome` kholi hai. Yeh screen:
-
-- Teen cheezein ek saath server se mangwati hai: `api.getNearbyCases()` (is rescuer ke alerts), `api.getActiveRescue()` (chalta hua rescue) aur `api.getRescuerProfile()` (Online/Busy). Isliye screen par wahi dikhta hai jo server ke paas hai.
-- **"Incoming Emergency Alerts"** mein sirf woh cases aate hain jo **is rescuer ko bheje gaye** hain, ya jinhe abhi kisi ko diya hi nahi gaya. Kisi aur rescuer ko bheja hua case yahan nahi dikhta.
-- Chalta hua rescue upar **"CURRENT ACTIVE RESCUE"** banner mein dikhta hai.
-- **Duty status** ka switch hai: **Online** ya **Busy**. Server se padha jata hai, aur badalne par server se confirm hone ke baad hi badalta hai. Rescue ke dauran rescuer **Busy** rehta hai (switch band), aur complete karte hi server use wapas **Online** kar deta hai.
-- Screen **har 8 second** mein apne aap refresh hoti hai.
-- Server na mile to nakli alerts **nahi** dikhti. Saaf likha aata hai "Could not load alerts".
-
-Har alert card par: urgency badge (HIGH laal, MEDIUM narangi, LOW hara), "Injured DOG", description, address, "Reported by Ananya Sharma", aur do button: **Decline** aur **Accept Rescue**. Card dabane par `RescueRequestScreen` (poori detail) khulta hai.
-
-**In English**
-
-Rajesh has opened `RescuerHome`. This screen:
-
-- Asks the server for three things at once: `api.getNearbyCases()` (this rescuer's alerts), `api.getActiveRescue()` (the rescue in progress) and `api.getRescuerProfile()` (Online/Busy). So what is on screen is what the server has.
-- **"Incoming Emergency Alerts"** lists only the cases **sent to this rescuer**, or cases nobody has been given yet. A case sent to a different rescuer does not show up here.
-- A rescue in progress shows as the **"CURRENT ACTIVE RESCUE"** banner.
-- Has a **Duty status** switch: **Online** or **Busy**. It is read from the server, and changing it only takes effect once the server confirms. During a rescue the rescuer stays **Busy** (the switch is locked), and the server sets them back to **Online** when they complete it.
-- The screen **refreshes by itself every 8 seconds**.
-- If the server cannot be reached, it does **not** show fake alerts; it says "Could not load alerts".
-
-Each alert card shows: an urgency badge (HIGH red, MEDIUM orange, LOW green), "Injured DOG", the description, the address, "Reported by Ananya Sharma", and two buttons: **Decline** and **Accept Rescue**. Tapping the card opens `RescueRequestScreen` (full detail).
-
----
-
-### Minute 2:00. Rajesh Accept karta hai / Rajesh accepts
-
-**Hinglish mein**
-
-`RescueRequestScreen` mein photo, species, address, citizen ka observation, reporter ka naam/phone, aur ek **"Smart Dispatch Match"** card hai (batata hai ki aapko kyun chuna gaya). Neeche do button: **Accept Emergency Rescue** aur **Decline & Pass to Next Rescuer**.
-
-**Accept dabane par** phone `POST /dispatch/:id/accept` bhejta hai. Server do tarah se kaam karta hai:
-
-*MongoDB wale mode mein (`handleRescuerAccept`):*
-1. 5 minute wala escalation timer **band** kar deta hai (ab intezaar khatam).
-2. Case ka status **`accepted`** karta hai aur timeline mein "Rescuer accepted the rescue assignment" likhta hai.
-3. Rescuer ko **busy** kar deta hai: `available = false` aur `activeCaseId` = yeh case. Isse use koi aur case nahi milega.
-4. Escalation log mein is koshish ko `accepted` mark karta hai.
-5. Citizen ko notification bhejta hai ("Rescuer has accepted your request!").
-
-*Demo mode mein:* case ka status `accepted` ho jata hai aur timeline mein entry judti hai. Agar rescuer logged in hai to uska `activeCaseId` bhi set hota hai. Do baar Accept dabane se koi nuksan nahi (dusri baar kuch naya nahi hota).
-
-Phone par chahe server ka jawaab error ho, app phir bhi `ActiveRescue` screen khol deti hai (error sirf console mein likhta hai). Yeh demo ko smooth rakhne ke liye hai.
-
-**Decline dabane par** `POST /dispatch/:id/decline` jata hai:
-- MongoDB mode: escalation log mein `declined` likhta hai aur **turant agle sabse achhe rescuer** ko bhej deta hai (koshish number +1).
-- Demo mode: case wapas `reported` ho jata hai aur kisi ko assigned nahi rehta.
-
-**In English**
-
-`RescueRequestScreen` shows the photo, species, address, the citizen's observation, reporter name/phone, and a **"Smart Dispatch Match"** card (explaining why you were picked). At the bottom, two buttons: **Accept Emergency Rescue** and **Decline & Pass to Next Rescuer**.
-
-**Tapping Accept** sends `POST /dispatch/:id/accept`. The server works in two ways:
-
-*In MongoDB mode (`handleRescuerAccept`):*
-1. It **stops** the 5-minute escalation timer (the waiting is over).
-2. It sets the case status to **`accepted`** and writes "Rescuer accepted the rescue assignment" to the timeline.
-3. It marks the rescuer **busy**: `available = false` and `activeCaseId` = this case. So no other case will reach them.
-4. It marks this attempt `accepted` in the escalation log.
-5. It notifies the citizen ("Rescuer has accepted your request!").
-
-*In demo mode:* the case status becomes `accepted` and a timeline entry is added. If the rescuer is logged in, their `activeCaseId` is set too. Pressing Accept twice does no harm (the second time changes nothing).
-
-Even if the server's reply is an error, the app still opens the `ActiveRescue` screen (it only logs the error). This keeps the demo smooth.
-
-**Tapping Decline** sends `POST /dispatch/:id/decline`:
-- MongoDB mode: it writes `declined` in the escalation log and **immediately sends the case to the next best rescuer** (attempt number +1).
-- Demo mode: the case goes back to `reported` with no assigned rescuer.
-
----
-
-### Minute 2:10. Ananya ko status dikhta hai / Ananya sees the status
-
-**Hinglish mein**
-
-`CaseTrackingScreen` ek **timeline** dikhati hai, jisme 8 padav hain:
-
-`Report Submitted` -> `Finding a Rescuer` -> `Rescuer Accepted` -> `On the Way` -> `Reached Location` -> `Animal Picked Up` -> `At Shelter / Vet` -> `Case Completed`
-
-Jitne padav ho chuke hain woh hare tick ke saath bhare dikhte hain, baaki khali gole. Case ke status ko ek list mein dhoondkar index se tulna hoti hai ("aaj hum kitne number par hain, usse peeche wale sab hare").
-
-Screen **har 6 second mein** (exact) server se case dobara mangwati hai (`setInterval`). Isi wajah se Rajesh status badalta hai aur kuch second mein Ananya ki screen apne aap badal jati hai. Screen band hone par yeh timer saaf ho jata hai.
-
-Ek **"Assigned Rescuer"** card bhi hai: rescuer ka organization ka naam, aur accepted hone ke baad likha aata hai "Rescuer is active". Pehle likha hota hai "Matching best rescuer by proximity and animal capability...".
-
-Dhyan: yahan **live map par rescuer ki gaadi** nahi dikhti. Server ka live-location system taiyar hai, par phone usse abhi jodta nahi (section 11).
-
-**In English**
-
-`CaseTrackingScreen` shows a **timeline** with 8 stages:
-
-`Report Submitted` -> `Finding a Rescuer` -> `Rescuer Accepted` -> `On the Way` -> `Reached Location` -> `Animal Picked Up` -> `At Shelter / Vet` -> `Case Completed`
-
-Stages already done are filled with a green tick; the rest are empty circles. The case status is looked up in an ordered list and compared by position ("we are at number N, so everything up to N is green").
-
-The screen fetches the case again **every 6 seconds** (exact) with `setInterval`. That is why, when Rajesh changes the status, Ananya's screen updates by itself within a few seconds. The timer is cleared when the screen closes.
-
-There is also an **"Assigned Rescuer"** card: it shows the rescuer's organization name, and after acceptance says "Rescuer is active". Before that it says "Matching best rescuer by proximity and animal capability...".
-
-Note: there is **no live map with the rescuer moving** here. The server's live-location system is ready, but the phone does not connect to it yet (section 11).
-
----
-
-### Minute 2:30 se aage. Rajesh status aage badhata hai / Rajesh moves the status forward
-
-**Hinglish mein**
-
-Rajesh ki `ActiveRescueScreen` par:
-
-- Upar photo, reporter ka naam, **"Call Reporter"** button (phone ka dialer khulta hai), address, description.
-- Ek **stepper** (seedhi): `Accepted -> On the Way -> Reached -> Picked Up -> At Shelter / Vet -> Completed`. Sirf **agle padav** ke saamne **"Advance"** button aata hai, taaki koi padav chhoote nahi. Agar case abhi sirf `assigned` hai (rescuer ne Accept nahi kiya), to stepper ki jagah **"Accept Rescue"** ka button dikhta hai. Server bhi yahi rule lagata hai: Accept ke bina progress nahi, peeche nahi jaa sakte, aur sirf wahi rescuer badal sakta hai jise case mila hai. Screen har 6 second mein server se apne aap refresh hoti hai.
-- **Medical Notes** aur **Treatment** ke do box. Yahi likha hua aage jaanwar ke QR health profile mein jata hai.
-- Neeche bada hara button **"Complete Rescue & Generate QR Profile"**.
-
-Har "Advance" par `PATCH /cases/:id/status` jata hai. Server (`updateCaseStatus`):
-1. Check karta hai ki status in dus mein se ek ho: reported, assigned, accepted, on_the_way, reached_location, animal_picked_up, at_shelter, treatment_started, completed, cancelled. Nahi to 400.
-2. Case dhoondta hai. Nahi mila to 404.
-3. Naya status lagata hai, medical notes aur treatment (agar diye ho), aur **timeline mein ek aur entry** (kya hua, kab, kisne).
-4. Socket.IO se `case_status` event bhejta hai.
-5. Citizen ko notification bhejta hai ("Case is now on_the_way").
-6. Naya case wapas bhejta hai, jisse Rajesh ki screen turant badal jaye.
-
-**In English**
-
-On Rajesh's `ActiveRescueScreen`:
-
-- At the top: the photo, reporter name, a **"Call Reporter"** button (opens the phone dialer), the address, the description.
-- A **stepper** (ladder): `Accepted -> On the Way -> Reached -> Picked Up -> At Shelter / Vet -> Completed`. Only the **next stage** shows an **"Advance"** button, so no stage can be skipped. If the case is still only `assigned` (the rescuer has not accepted), an **"Accept Rescue"** button is shown instead of the stepper. The server enforces the same rules: no progress without Accept, no going backwards, and only the rescuer the case was given to can change it. The screen refreshes itself from the server every 6 seconds.
-- Two boxes: **Medical Notes** and **Treatment**. What is written here goes into the animal's QR health profile later.
-- A big green button at the bottom: **"Complete Rescue & Generate QR Profile"**.
-
-Every "Advance" sends `PATCH /cases/:id/status`. The server (`updateCaseStatus`):
-1. Checks that the status is one of these ten: reported, assigned, accepted, on_the_way, reached_location, animal_picked_up, at_shelter, treatment_started, completed, cancelled. Otherwise 400.
-2. Finds the case. If not found, 404.
-3. Applies the new status, medical notes and treatment (if given), and adds **one more timeline entry** (what happened, when, by whom).
-4. Sends a `case_status` event through Socket.IO.
-5. Notifies the citizen ("Case is now on_the_way").
-6. Sends the updated case back so Rajesh's screen changes immediately.
-
----
-
-### Rescue complete hone par / When the rescue is completed
-
-**Hinglish mein**
-
-Jab status `completed` (ya `cancelled`) hota hai, server yeh karta hai:
-
-1. **Rescuer ko wapas free** karta hai: `activeCaseId = null`, `available = true`. `completed` ho to uska `completedCasesCount` **1 badhta hai** (cancel par nahi).
-2. `completed` par ek **Animal record** banata hai (agar pehle se na ho, isliye do baar complete dabane par duplicate nahi banta). Isme: caseId, animalType, photos, kahan mila (foundLocation), rescue ki taareekh, medical notes, treatment, status `in_treatment`.
-3. Ek **QR code** banata hai (`qrcode` library). QR ke andar chhota sa JSON text hota hai: `type: ANIMAL_RESCUE_RECORD`, animalId, caseId, aur ek lookupUrl. QR ko hari rang (#0E4B43) mein banaya gaya hai, aur **error correction "H"** use hoti hai: matlab QR ka kuch hissa ganda ya kata ho jaye (collar par ghisne se) tab bhi scan ho sakta hai. QR ek lambi tasveer-string (base64) ban kar Animal record mein save hota hai.
-4. Phone ko Animal record wapas milta hai aur `AnimalQrScreen` khulta hai: bada **QR**, "Rescued DOG", ID, status, rescue ki taareekh, jagah, medical notes, treatment, aur **"Share Digital Record"** button (phone ka share-sheet).
-
-**Baad mein kabhi:** koi bhi `GET /animals/qr/:identifier` bhej sakta hai (yeh **public** hai, login nahi chahiye). Server animal id ya case id se record dhoondta hai aur naam, jaanwar ka type, photos, kahan mila, rescue ki taareekh, markings, medical notes, treatment, status wapas deta hai. Nahi mile to likha aata hai ki is jaanwar ko report karo agar mushkil mein ho.
-
-**In English**
-
-When the status becomes `completed` (or `cancelled`), the server:
-
-1. **Frees the rescuer again:** `activeCaseId = null`, `available = true`. On `completed`, their `completedCasesCount` goes **up by 1** (not on cancel).
-2. On `completed`, it creates an **Animal record** (only if one does not exist yet, so pressing complete twice does not make a duplicate). It holds: caseId, animalType, photos, where it was found (foundLocation), rescue date, medical notes, treatment, status `in_treatment`.
-3. It makes a **QR code** (the `qrcode` library). Inside the QR is a small JSON text: `type: ANIMAL_RESCUE_RECORD`, animalId, caseId, and a lookupUrl. The QR is drawn in green (#0E4B43) and uses **error correction "H"**, which means it can still be scanned even if part of it is dirty or scratched (like from rubbing on a collar). The QR is stored as a long image-string (base64) inside the Animal record.
-4. The phone receives the Animal record and `AnimalQrScreen` opens: a big **QR**, "Rescued DOG", the ID, status, rescue date, location, medical notes, treatment, and a **"Share Digital Record"** button (the phone's share sheet).
-
-**Later, any time:** anyone can send `GET /animals/qr/:identifier` (it is **public**, no login needed). The server finds the record by animal id or case id and returns the name, animal type, photos, found location, rescue date, markings, medical notes, treatment and status. If nothing is found, it says to report the animal if it is in distress.
-
----
-
-### Agar koi Accept hi na kare / If nobody accepts
-
-**Hinglish mein**
-
-Yeh hissa `dispatchService.js` mein hai aur **MongoDB connected hone par** chalta hai.
-
-1. Server sabse achhe rescuer ko alert bhejta hai, case ka status `assigned` hota hai, aur ek **Escalation** log banta hai: "koshish number 1, rescuer X, status pending".
-2. Saath mein ek **5 minute ka timer** (exact, `ESCALATION_TIMEOUT_MS` se badal sakte ho) shuru hota hai.
-3. Agar 5 minute mein jawaab nahi aaya aur case abhi bhi `assigned` hai: log mein `timeout` likhta hai aur **agle rescuer** ko bhejta hai (koshish number 2).
-4. Rescuer Decline kare to timer ka intezaar nahi hota, turant agla.
-5. **Zyada se zyada 3 koshishein** (exact). Pehle jise alert gaya use dobara nahi bheja jata.
-6. 3 ke baad ya agar koi free rescuer hi nahi mila: timeline mein `escalated_to_coordinator` likhta hai aur coordinator ko alert jata hai. Ab **insaan** ko haath se case sambhalna hai.
-
-Coordinator ka "atke hue cases" wala view dhoondta hai: jinki timeline mein `escalated_to_coordinator` ho, **ya** jo `reported` hain aur **3 minute** se zyada purane hain (exact). Coordinator `POST /coordinator/cases/:id/assign` se kisi bhi rescuer ko haath se de sakta hai.
-
-**In English**
-
-This part lives in `dispatchService.js` and runs **when MongoDB is connected**.
-
-1. The server alerts the best rescuer, the case status becomes `assigned`, and an **Escalation** log row is made: "attempt 1, rescuer X, status pending".
-2. At the same time a **5-minute timer** starts (exact, changeable with `ESCALATION_TIMEOUT_MS`).
-3. If no reply comes in 5 minutes and the case is still `assigned`: the log gets `timeout` and the case goes to the **next rescuer** (attempt 2).
-4. If a rescuer declines, there is no waiting for the timer; the next one is tried at once.
-5. **At most 3 attempts** (exact). Anyone who was already alerted is never alerted again for that case.
-6. After 3, or if no free rescuer exists at all: `escalated_to_coordinator` is written to the timeline and the coordinator is alerted. Now a **human** has to handle the case by hand.
-
-The coordinator's "stuck cases" view finds cases whose timeline has `escalated_to_coordinator`, **or** which are `reported` and older than **3 minutes** (exact). The coordinator can use `POST /coordinator/cases/:id/assign` to give a case to any rescuer by hand.
-
----
-
-### Yaad rakhne wale numbers / Numbers to remember
-
-| Cheez / Thing | Number | Kahan / Where |
-|---|---|---|
-| AI ko jawaab dene ka waqt / AI answer limit | **5 sec** | `aiTriageService.js` |
-| Phone ka har sawaal timeout / Phone request timeout | **6 sec** | `api.js` |
-| "Server offline" yaad rakhne ka waqt / Offline memory | **5 sec** | `api.js` |
-| Citizen tracking refresh | **6 sec** | `CaseTrackingScreen.js` |
-| GPS lock ka intezaar / GPS wait | **15 sec** | `location.js` |
-| Rescuer ke jawaab ka waqt / Rescuer reply window | **5 min** | `dispatchService.js` |
-| Zyada se zyada koshish / Max attempts | **3** | `dispatchService.js` |
-| Coordinator ke liye "atka hua" / "Stuck" for coordinator | **3 min** | `coordinatorController.js` |
-| Login token ki umar / Token lifetime | **7 din / days** | `authController.js` |
-| Photo ki max size / Max photo size | **10 MB** | `upload.js` |
-| Proximity ka daayra / Proximity range | **50 km** | `dispatchService.js` |
-| Demo data save hone ki deri / Demo save delay | **0.25 sec** | `devStore.js` |
-| Login ke baad redirect / Redirect after login | **0.5 sec** | `AuthScreen.js` |
-
----
-
-## 6. Rescuer chunne ka hisaab / How the best rescuer is chosen
-
-### Hinglish mein
-
-Server har rescuer ko ek **number (score) 0 se 1 ke beech** deta hai. Jiska number sabse zyada, wahi chuna jata hai. Number chaar hisson se banta hai:
-
-| Hissa | Kitna wazan | Kaise nikalta hai |
-|---|---:|---|
-| **Paas hona** (proximity) | 40% | `0.40 x (1 - doori / 50 km)`. Bilkul paas = poore 0.40. 50 km ya usse door = 0 (par list se hatta nahi) |
-| **Free hona** (availability) | 30% | `available` sahi ho **aur** koi active case na ho = poore 0.30, warna 0 |
-| **Jaanwar sambhalna** (capability) | 20% | Rescuer ki list mein case ka jaanwar hai = 0.20, warna 0 |
-| **Pichhla record** (response rate) | 10% | `0.10 x responseRate` (0 se 1). Agar rate nahi pata: koi bhi case complete kar chuka ho to 0.9, warna 0.5 maanta hai |
-
-**Doori kaise napte hain?** `distance.js` mein **Haversine formula** hai. Seedhi bhasha mein: do GPS points ke beech ki doori, prithvi ki golai (radius 6371 km) ko dhyan mein rakhkar. Kilometer mein deta hai, 3 decimal tak. Agar kisi rescuer ki location hi nahi pata to doori "infinity" maani jati hai, matlab paas hone ka koi number nahi.
-
-**AI ki urgency is score mein nahi judti.** Yeh jaanbujhkar kiya gaya hai: urgency sirf citizen ko salaah aur rescuer ko jaankari ke liye hai, rescuer chunne ke liye nahi.
-
-**Ek asli example** (yahi test `dispatchScoring.test.js` mein hai; case ek kutte ka hai, Indiranagar mein 12.9750, 77.6400):
-
-| Rescuer | Halaat | Doori | Paas | Free | Jaanwar | Record | **Kul** |
-|---|---|---:|---:|---:|---:|---:|---:|
-| **A** | kutta sambhalta hai, free | 1.10 km | 0.391 | 0.30 | 0.20 | 0.090 | **0.981** |
-| B | sirf pakshi sambhalta hai, free | 0.43 km | 0.397 | 0.30 | 0.00 | 0.080 | 0.777 |
-| C | kutta sambhalta hai, par **busy** | 0.06 km | 0.400 | 0.00 | 0.20 | 0.095 | 0.695 |
-| D | kutta sambhalta hai, free, par **bahut door** | 41 km | 0.071 | 0.30 | 0.20 | 0.085 | 0.656 |
-
-**A jeetta hai**, kyunki woh har cheez mein achha hai. B paas hai par kutte ko nahi sambhal sakta. C sabse paas hai par busy hai. D free hai aur kutta sambhalta hai par bahut door hai.
-(Asli dispatch mein busy rescuers ko pehle hi hata diya jata hai, yaani C list mein aata hi nahi. Test sirf score ka hisaab dikhane ke liye C ko shaamil karta hai.)
-
-### In English
-
-The server gives every rescuer a **score between 0 and 1**. The highest score is chosen. The score has four parts:
-
-| Part | Weight | How it is worked out |
-|---|---:|---|
-| **Closeness** (proximity) | 40% | `0.40 x (1 - distance / 50 km)`. Right next door = the full 0.40. 50 km or more = 0 (but the rescuer is not removed from the list) |
-| **Being free** (availability) | 30% | `available` is true **and** no active case = the full 0.30, otherwise 0 |
-| **Handles that animal** (capability) | 20% | The case's animal is in the rescuer's list = 0.20, otherwise 0 |
-| **Past record** (response rate) | 10% | `0.10 x responseRate` (0 to 1). If the rate is unknown: 0.9 if they have completed any cases, otherwise 0.5 |
-
-**How is distance measured?** `distance.js` uses the **Haversine formula**. In plain words: the distance between two GPS points, taking the roundness of the Earth into account (radius 6371 km). It returns kilometres, to 3 decimal places. If a rescuer's location is unknown, the distance is treated as "infinity", meaning no closeness points.
-
-**The AI urgency is not part of this score.** This is deliberate: urgency is only for advice to the citizen and information for the rescuer, not for choosing the rescuer.
-
-**A real example** (this is the same as the test in `dispatchScoring.test.js`; the case is a dog in Indiranagar at 12.9750, 77.6400):
-
-| Rescuer | Situation | Distance | Close | Free | Animal | Record | **Total** |
-|---|---|---:|---:|---:|---:|---:|---:|
-| **A** | handles dogs, free | 1.10 km | 0.391 | 0.30 | 0.20 | 0.090 | **0.981** |
-| B | handles only birds, free | 0.43 km | 0.397 | 0.30 | 0.00 | 0.080 | 0.777 |
-| C | handles dogs but **busy** | 0.06 km | 0.400 | 0.00 | 0.20 | 0.095 | 0.695 |
-| D | handles dogs, free, but **very far** | 41 km | 0.071 | 0.30 | 0.20 | 0.085 | 0.656 |
-
-**A wins**, because A is good at everything. B is close but cannot handle dogs. C is the closest but busy. D is free and handles dogs but is very far.
-(In real dispatch, busy rescuers are filtered out beforehand, so C would not even be in the list. The test includes C only to show the score arithmetic.)
-
----
-
-## 7. AI urgency check / The AI urgency check
-
-### Hinglish mein
-
-File: `services/aiTriageService.js`. Yeh **Google Gemini** (model `gemini-1.5-flash`) se poochta hai, par sirf tab jab `.env` mein `GEMINI_API_KEY` ho.
-
-**AI ko kya bola jata hai:** "Tum Indian animal rescue ke triage assistant ho. Urgency sirf LOW, MEDIUM ya HIGH. Bimari **mat** batao. Dawai **mat** batao. Bachne ya marne ki baat **mat** karo. Citizen ko 1-2 chhote safe vakya do (jaise doori rakho, jaanwar ko mat hilao jab tak sadak par khatra na ho). Jawaab sirf JSON mein do." Temperature 0.2 hai, matlab jawaab sthir aur kam "creative".
-
-**Safety:** yeh sab rules isliye hain ki AI galat medical salaah na de. Yeh app doctor nahi hai.
-
-**Agar AI fail ho jaye** (key nahi, internet nahi, 5 second se zyada laga, jawaab samajh nahi aaya): ek simple **keyword wala niyam** chalta hai:
-
-- Description mein `bleed, blood, unconscious, severe, badly injured, not breathing, accident, hit by car, fracture, broken bone, mangled, paralyzed, seizure` jaisa kuch ho -> **HIGH**.
-- `minor, small cut, slight limp, walking fine, active, alert, scratch` jaisa kuch ho -> **LOW**.
-- Dono mein se kuch nahi -> **MEDIUM** (safe default).
-
-Teeno ke liye pehle se likhi salaah hai (jaise HIGH: "Keep a safe distance. Do not move the animal unless in immediate road danger. A trained responder is being contacted immediately."). Jawaab mein `isFallback: true` aur `manualOverrideAllowed: true` bhi hota hai.
-
-Is wajah se **tests bina internet ke pass hote hain**: tests `.env` padhte hi nahi, to jab tak aapke computer ke system mein `GEMINI_API_KEY` set nahi hai, hamesha keyword wala raasta chalta hai.
-
-### In English
-
-File: `services/aiTriageService.js`. It asks **Google Gemini** (model `gemini-1.5-flash`), but only if `GEMINI_API_KEY` is set in `.env`.
-
-**What the AI is told:** "You are a triage assistant for animal rescue in India. Urgency must be only LOW, MEDIUM or HIGH. Do **not** diagnose illness. Do **not** suggest medicine. Do **not** predict survival. Give the citizen 1-2 short safe sentences (like keep your distance, do not move the animal unless in road danger). Reply only in JSON." Temperature is 0.2, meaning steady, less "creative" answers.
-
-**Why the safety rules:** so the AI never gives wrong medical advice. This app is not a doctor.
-
-**If the AI fails** (no key, no internet, took more than 5 seconds, reply could not be understood): a simple **keyword rule** runs instead:
-
-- The description contains something like `bleed, blood, unconscious, severe, badly injured, not breathing, accident, hit by car, fracture, broken bone, mangled, paralyzed, seizure` -> **HIGH**.
-- It contains something like `minor, small cut, slight limp, walking fine, active, alert, scratch` -> **LOW**.
-- Neither -> **MEDIUM** (the safe default).
-
-Each level has a ready-made piece of advice (for example HIGH: "Keep a safe distance. Do not move the animal unless in immediate road danger. A trained responder is being contacted immediately."). The reply also carries `isFallback: true` and `manualOverrideAllowed: true`.
-
-That is why **the tests pass without internet**: the tests never read `.env`, so unless `GEMINI_API_KEY` is set in your computer's system environment, the keyword path always runs.
-
----
-
-## 8. Backend ek-ek file / Backend, file by file
-
-### Hinglish mein
-
-Yeh section file-wise map hai. Kuch dhundhna ho to yahan se shuru karo.
-
-### In English
-
-This section is a file-wise map. Start here when you need to find something.
-
-### 8.1 Shuruaat / Start-up
-
-| File | Hinglish | English |
-|---|---|---|
-| `server.js` | `.env` padhta hai, HTTP server banata hai, Socket.IO jodta hai, port (default **5000**) par sunna shuru karta hai, aur **uske baad** database se jodne ki koshish karta hai. Isliye database na ho tab bhi server turant chalu ho jata hai. | Reads `.env`, creates the HTTP server, attaches Socket.IO, starts listening on the port (default **5000**), and **only then** tries to connect to the database. So the server starts instantly even if there is no database. |
-| `src/app.js` | Express ka dhancha: cors, JSON padhna, `/uploads` folder ko photos ke liye khula rakhna, `/api/v1/health` (server zinda hai ya nahi), 10 routes jodna, aur sabse aakhir mein "route nahi mila" (JSON 404) aur error handler. | The Express shell: cors, reading JSON, serving the `/uploads` folder for photos, `/api/v1/health` (is the server alive), mounting the 10 routes, and at the very end the "route not found" (JSON 404) and the error handler. |
-| `src/config/db.js` | Database se jodta hai (`MONGO_URI`, nahi ho to local `127.0.0.1:27017/animal_rescue`). **5 second** mein na jud paye to har baar 30 second latakne ke bajaye turant fail hota hai aur **demo mode** shuru ho jata hai. | Connects to the database (`MONGO_URI`, or local `127.0.0.1:27017/animal_rescue` if not set). If it cannot connect in **5 seconds**, it fails fast instead of hanging for 30 seconds, and **demo mode** begins. |
-| `src/config/jwt.js` | Login-token ka secret ek hi jagah rakhta hai, taaki token banane wala aur jaanchne wala dono **ek hi secret** use karein. `.env` mein `JWT_SECRET` na ho to ek development wala default use hota hai. | Keeps the login-token secret in one place so the maker and the checker of tokens use the **same secret**. If `JWT_SECRET` is missing in `.env`, a development default is used. |
-
-### 8.2 Guards aur helpers (middleware) / Guards and helpers (middleware)
-
-| File | Hinglish | English |
-|---|---|---|
-| `middleware/auth.js` | Teen guard. **`protect`**: token zaroori, nahi to 401. **`optionalProtect`**: token ho to user pehchano, nahi ho to guest maano. **`authorize('coordinator','admin')`**: sirf in roles ko jaane do, warna 403. | Three guards. **`protect`**: a token is required, otherwise 401. **`optionalProtect`**: recognise the user if a token exists, otherwise treat as guest. **`authorize('coordinator','admin')`**: let only these roles in, otherwise 403. |
-| `middleware/errorHandler.js` | Har error ko saaf JSON mein badalta hai. Galat id = 400. Validation galat = 400. Kharab JSON = 400. Database band ho aur zaroori ho = 503 ("yeh feature database maangta hai"). Baaki = 500 aur console mein poora error. Plus: galat address par HTML ke bajaye JSON 404. | Turns every error into clean JSON. Bad id = 400. Bad validation = 400. Broken JSON = 400. Database off but needed = 503 ("this feature needs the database"). Everything else = 500 with the full error in the console. Plus: a wrong address gives a JSON 404 instead of an HTML page. |
-| `middleware/upload.js` | Photo upload (multer). Sirf jpeg/jpg/png/webp/gif, max **10 MB**. File ka naam `animal-<time>-<random>.jpg` jaisa banta hai taaki do photos ka naam kabhi na takraye. `public/uploads/` mein rakhta hai. | Photo upload (multer). Only jpeg/jpg/png/webp/gif, max **10 MB**. The file is named like `animal-<time>-<random>.jpg` so two photos never clash. Stored in `public/uploads/`. |
-
-### 8.3 Raaste (routes) aur kaam (controllers) / Routes and controllers
-
-Routes batate hain "kaun sa address kis function ko jayega". Controllers asli kaam karte hain. Sab `/api/v1` ke andar hain.
-Routes say "which address goes to which function". Controllers do the real work. All sit under `/api/v1`.
-
-| Method + Address | Login? | Controller | Hinglish | English |
-|---|---|---|---|---|
-| GET `/health` | nahi / no | `app.js` | Server zinda hai, kaun se features hain | Is the server alive, which features exist |
-| POST `/auth/register` | nahi / no | `authController` | Naya account | New account |
-| POST `/auth/login` | nahi / no | `authController` | Login, token wapas | Login, returns a token |
-| POST `/reports` | optional | `reportController` | Naya emergency case | New emergency case |
-| GET `/cases` | optional | `caseController` | Saare cases, `?status=` aur `?animalType=` se chhanto | All cases, filter with `?status=` and `?animalType=` |
-| GET `/cases/my-reports` | **haan / yes** | `caseController` | Sirf mere cases | Only my cases |
-| GET `/cases/:id` | optional | `caseController` | Ek case ki poori detail | One case in full |
-| PATCH `/cases/:id/status` | optional | `caseController` | Status aage badhao, complete par animal + QR | Move status forward; on complete, animal + QR |
-| POST `/dispatch/:id/accept` | optional | `dispatchController` | Rescuer Accept | Rescuer accepts |
-| POST `/dispatch/:id/decline` | optional | `dispatchController` | Rescuer Decline | Rescuer declines |
-| GET `/dispatch/active` | **haan / yes** | `dispatchController` | Mera chalta hua case | My ongoing case |
-| GET `/dispatch/nearby` | **haan / yes** | `dispatchController` | Khule (open) cases | Open cases |
-| GET/POST `/rescuers/profile` | **haan / yes** | `rescuerController` | Profile dekho / banao ya badlo | View / create or update profile |
-| PATCH `/rescuers/availability` | **haan / yes** | `rescuerController` | Online / Busy | Online / Busy |
-| PATCH `/rescuers/location` | **haan / yes** | `rescuerController` | Meri location update | Update my location |
-| GET `/rescuers` | optional | `rescuerController` | Rescuers ki list, `?available=` `?animalType=` | List of rescuers, `?available=` `?animalType=` |
-| GET `/animals` | optional | `animalController` | Rescued jaanwaron ki list | List of rescued animals |
-| GET `/animals/qr/:identifier` | nahi / no (**public**) | `animalController` | QR se history | History from a QR |
-| GET `/animals/:id`, `/animals/case/:caseId` | optional | `animalController` | Ek jaanwar | One animal |
-| POST `/animals`, PATCH `/animals/:id` | **haan / yes** | `animalController` | Profile banao / badlo | Create / update profile |
-| GET `/contacts` | nahi / no | `contactController` | Bengaluru ke helpline (`?category=` `?search=`) | Bengaluru helplines (`?category=` `?search=`) |
-| POST `/triage` | nahi / no | `routes/triage.js` | Sirf AI urgency check | Just the AI urgency check |
-| POST `/upload` | optional | `routes/upload.js` | Ek photo upload (field ka naam `photo`) | Upload one photo (field name `photo`) |
-| GET `/coordinator/cases` | coordinator/admin | `coordinatorController` | Atke hue cases | Stuck cases |
-| POST `/coordinator/cases/:id/assign` | coordinator/admin | `coordinatorController` | Haath se rescuer dena | Assign a rescuer by hand |
-| PATCH `/coordinator/rescuers/:id/verify` | coordinator/admin | `coordinatorController` | Rescuer approve / reject / pending | Approve / reject / pending a rescuer |
-| GET `/coordinator/stats` | coordinator/admin | `coordinatorController` | Kul cases, active, completed, escalated, animals, rescuers | Total cases, active, completed, escalated, animals, rescuers |
-
-### 8.4 Services (dimaag wale hisse) / Services (the brains)
-
-| File | Hinglish | English |
-|---|---|---|
-| `services/dispatchService.js` | Section 6 aur "agar koi accept na kare" wala poora logic: score, ranking, chunna, 5 minute ka timer, accept, decline, coordinator tak pahunchana. | All the logic of section 6 and "if nobody accepts": scoring, ranking, choosing, the 5-minute timer, accept, decline, reaching the coordinator. |
-| `services/aiTriageService.js` | Section 7. | Section 7. |
-| `services/notificationService.js` | Teen jagah notification: rescuer ko naya case, citizen ko status, coordinator ko escalation. **Abhi yeh sirf console mein print karta hai** (jaise `[PUSH NOTIFICATION] -> Sent to Rescuer: ...`). Asli push (Firebase) ke liye jagah chhodi gayi hai, par likhi nahi gayi. | Notifications in three places: new case to rescuer, status to citizen, escalation to coordinator. **For now it only prints to the console** (like `[PUSH NOTIFICATION] -> Sent to Rescuer: ...`). A place is left for real push (Firebase), but it is not written yet. |
-
-### 8.5 Data ka dhancha (models) / Shape of the data (models)
-
-| Model | Kya rakhta hai / What it holds |
-|---|---|
-| **User** | name, phone (alag-alag, unique), passwordHash, role (citizen / rescuer / coordinator / admin), profilePhotoUrl |
-| **Rescuer** | kaun sa user (`user`), organizationName, animalsHandled (list), location, `available`, isVerified / verificationStatus (pending / approved / rejected), `activeCaseId`, completedCasesCount, averageResponseTime, responseRate (default 0.9) |
-| **Case** | citizen (guest ho to khali), reporterName, reporterPhone, animalType, description, photoUrl, location (lat, long, address), urgency (LOW/MEDIUM/HIGH), **status** (10 mein se ek), assignedRescuer, **timeline** (list: status, time, note, kisne badla), medicalNotes, treatment |
-| **Animal** | caseId, animalType, name, photos, foundLocation, rescueDate, identifyingMarkings, medicalNotes, treatment, status (in_treatment / sheltered / adopted / released / deceased), qrCodeUrl, qrCodeData |
-| **Escalation** | caseId, attemptNumber, rescuerId, alertedAt, status (pending / accepted / declined / timeout / coordinator_escalated), note. Yeh "kisko kab alert gaya aur kya hua" ka khata hai. / The ledger of "who was alerted when and what happened". |
-
-**Case ke status ka safar / The journey of a case status:**
-
-```
-reported -> assigned -> accepted -> on_the_way -> reached_location
-        -> animal_picked_up -> at_shelter -> treatment_started -> completed
-                                   (kisi bhi waqt / at any time: cancelled)
-```
-
-### 8.6 Madad wali files / Helper files
-
-| File | Hinglish | English |
-|---|---|---|
-| `utils/distance.js` | Haversine doori (section 6). | Haversine distance (section 6). |
-| `utils/devStore.js` | Demo mode ki memory (section 10). | The demo-mode memory (section 10). |
-| `socket.js` | Live baat-cheet. Har case ka ek "kamra" (room) hota hai, naam `case_<id>`. Citizen aur coordinator us kamre mein `join_case` bhejkar aate hain. Rescuer `rescuer_location_update` bhejta hai (lat, long, heading, speed, **~5 second** par) aur server use kamre ke sab logon ko `rescuer_location` bana kar bhej deta hai, aur rescuer ki last location database mein save karta hai. Status badalne par `case_status` event jata hai. **Server ka yeh hissa poora taiyar hai.** Phone isse abhi nahi jodta (section 11). | Live conversation. Every case has a "room" named `case_<id>`. Citizens and coordinators enter that room by sending `join_case`. The rescuer sends `rescuer_location_update` (lat, long, heading, speed, about **every 5 seconds**) and the server forwards it as `rescuer_location` to everyone in the room, and saves the rescuer's last location in the database. A `case_status` event goes out when the status changes. **This part of the server is fully ready.** The phone does not connect to it yet (section 11). |
-| `data/emergencyContacts.js` | Bengaluru ke **7** helpline / shelter / hospital ki list: jaise Government 1962 (Pashu Chikitsa), CUPA Trauma Centre (Hebbal), CARE (Yelahanka). Har ek mein naam, category, phone, address, area, timing, description, website. | A list of **7** Bengaluru helplines / shelters / hospitals, such as Government 1962 (Pashu Chikitsa), CUPA Trauma Centre (Hebbal), CARE (Yelahanka). Each has name, category, phone, address, area, timing, description and website. |
-| `scripts/seedRescuers.js` | (`npm run seed`) **MongoDB mein** 4 nakli rescuers (A paas+free, B sirf pakshi, C busy, D bahut door), 1 coordinator (phone `9999999999`) aur 1 citizen (`9888888888`) bharta hai. Sabka password **`rescuer123`**. | (`npm run seed`) Fills **MongoDB** with 4 fake rescuers (A close+free, B birds only, C busy, D very far), 1 coordinator (phone `9999999999`) and 1 citizen (`9888888888`). The password for all is **`rescuer123`**. |
-
-### 8.7 Tests / Tests
-
-`npm test` chhe files ek ke baad ek chalata hai aur kisi mein bhi gadbad ho to wahin ruk jata hai. Tests ke dauran demo data file mein **kuch save nahi hota** (`DEV_STORE_PERSIST=false`).
-`npm test` runs six files one after another and stops at the first failure. During tests **nothing is written** to the demo data file (`DEV_STORE_PERSIST=false`).
-
-| Test file | Kya jaanchta hai / What it checks |
-|---|---|
-| `dispatchScoring.test.js` | Doori ka hisaab aur section 6 wali A/B/C/D ranking / Distance maths and the A/B/C/D ranking from section 6 |
-| `aiTriage.test.js` | Gambhir chot = HIGH, chhoti kharonch = LOW, saadharan = MEDIUM; salaah mein dawai ka naam kabhi nahi / Severe injury = HIGH, minor scratch = LOW, ordinary = MEDIUM; the advice never names a medicine |
-| `animalsAndQR.test.js` | QR code ek sahi PNG tasveer ban kar aata hai / The QR comes out as a valid PNG image |
-| `contacts.test.js` | Kam se kam 7 helpline, aur 1962, CUPA, CARE, Cessna list mein hain / At least 7 helplines, and 1962, CUPA, CARE, Cessna are in the list |
-| `devStoreAndRescuers.test.js` | Demo mode: rescuer profile / availability / location, report -> accept -> complete, ek case do baar complete karne par ek hi animal record, coordinator ke raaste, animal update, photo upload, saaf JSON errors, aur restart ke baad data wapas milna / Demo mode: rescuer profile / availability / location, report -> accept -> complete, completing a case twice keeps one animal record, coordinator routes, animal update, photo upload, clean JSON errors, and data surviving a restart |
-| `simulateEndToEnd.test.js` | Pura safar: health -> report (HIGH) -> accept -> har status -> completed -> animal + QR -> QR scan -> contacts / The whole journey: health -> report (HIGH) -> accept -> every status -> completed -> animal + QR -> QR scan -> contacts |
-
----
-
-## 9. Mobile app ek-ek file / Mobile app, file by file
-
-### 9.1 Teen bunyadi hisse / The three core pieces
-
-| File | Hinglish | English |
-|---|---|---|
-| `index.js` | App ko Expo mein register karta hai. | Registers the app with Expo. |
-| `App.js` | Fonts load, `SafeAreaProvider` (notch/status bar se bachata hai), phir `RootNavigator`. Ek pila "Cannot connect to Expo CLI" banner ko chhupata hai (sirf development ka shor hai). | Loads fonts, adds `SafeAreaProvider` (keeps content clear of the notch/status bar), then `RootNavigator`. Hides a yellow "Cannot connect to Expo CLI" banner (development-only noise). |
-| `navigation/RootNavigator.js` | 15 screens ki list. Header chhupa hua hai; har screen apna header khud banati hai. | The list of 15 screens. The default header is hidden; each screen draws its own header. |
-
-### 9.2 Services (screens ke peeche ka kaam) / Services (work behind the screens)
-
-| File | Hinglish | English |
-|---|---|---|
-| `services/api.js` | Server se baat karne ka ek hi darwaza. Section 5 ("Submit dabana") mein bataya `request()` yahin hai. Saare server ke kaam ek jagah: `login, register, checkHealth, getTriage, submitReport, getCaseById, getAllCases, updateCaseStatus, acceptCase, declineCase, getNearbyCases, getActiveRescue, updateAvailability, updateLocation, getContacts, getAnimalByCaseId, getAnimalByQr`. | The single door to the server. The `request()` described in section 5 ("Pressing Submit") lives here. All server calls in one place: `login, register, checkHealth, getTriage, submitReport, getCaseById, getAllCases, updateCaseStatus, acceptCase, declineCase, getNearbyCases, getActiveRescue, updateAvailability, updateLocation, getContacts, getAnimalByCaseId, getAnimalByQr`. |
-| `services/storage.js` | Phone ki apni chhoti diary (`AsyncStorage`). Do cheezein: **reports** (`@animal_rescue_reports`) aur **adoption requests** (`@animal_rescue_adoption_requests`). Naya sabse upar judta hai. Padhne/likhne mein gadbad ho to app girti nahi, khali list deti hai. | The phone's own small notebook (`AsyncStorage`). Two things: **reports** (`@animal_rescue_reports`) and **adoption requests** (`@animal_rescue_adoption_requests`). The newest goes on top. If reading or writing fails, the app does not crash; it returns an empty list. |
-| `services/location.js` | GPS aur address (section 5, "Report form"): `getCurrentCoordinates`, `reverseGeocode`. | GPS and address (section 5, "Filling the report form"): `getCurrentCoordinates`, `reverseGeocode`. |
-| `services/mockTriage.js` | Server na mile tab phone ke andar ka keyword wala urgency check (server wale jaisa, thoda chhota). | The keyword urgency check inside the phone for when the server is unreachable (like the server's, slightly smaller). |
-
-**Phone mein save hone wali chaar chaabiyan / The four keys saved on the phone:**
-
-| Key | Kya hai / What |
-|---|---|
-| `user_token` | Login ka entry pass / The login entry pass |
-| `user_profile` | Naam, phone, role, rescuer ka organization / Name, phone, role, rescuer's organization |
-| `@animal_rescue_reports` | Is phone se bheji gayi reports / Reports sent from this phone |
-| `@animal_rescue_adoption_requests` | Is phone se gayi adoption requests / Adoption requests made from this phone |
-
-### 9.3 Saari screens / All screens
-
-| Screen | Kirdaar / Role | Hinglish | English |
+| Rescuer | Doori | Score | Wajah |
 |---|---|---|---|
-| `Welcome` | sab / all | Teen button: login, citizen, rescuer | Three buttons: login, citizen, rescuer |
-| `Auth` | sab / all | Sign In / Create Account, demo fill | Sign In / Create Account, demo fill |
-| `CitizenHome` | citizen | Report button, quick cards, adoption, recent 3 cases | Report button, quick cards, adoption, recent 3 cases |
-| `ReportEmergency` | citizen | Photo + type + description + location, submit | Photo + type + description + location, submit |
-| `ReportSubmitted` | citizen | Success + AI urgency + guidance | Success + AI urgency + guidance |
-| `CaseTracking` | citizen | 8-padav timeline, har 6 sec refresh, rescuer card; complete hone par QR button | 8-stage timeline, refresh every 6 sec, rescuer card; a QR button once completed |
-| `MyReports` | citizen | **Phone mein save** ki hui apni reports | Reports **saved on the phone** |
-| `EmergencyContacts` | citizen | Helpline list, "Call" button se seedha dialer. Phone mein 4 numbers pehle se rakhe hain; server se list aaye to woh dikhti hai. Isliye **bina internet ke bhi chalta hai.** | Helpline list, a "Call" button opens the dialer directly. 4 numbers are built into the phone; if the server returns its list, that is shown. So it **works without internet.** |
-| `Adoption` | citizen | 4 sample jaanwar (Bruno, Misty, Coco...), filter Dogs/Cats/Birds, "request" form (naam, phone 10 ank, area, kaaran). Request **sirf phone mein** save hoti hai. | 4 sample animals (Bruno, Misty, Coco...), filter Dogs/Cats/Birds, a "request" form (name, 10-digit phone, area, reason). The request is **saved only on the phone**. |
-| `RescuerHome` | rescuer | Alerts, active banner, Online/Busy, Accept/Decline | Alerts, active banner, Online/Busy, Accept/Decline |
-| `RescueRequest` | rescuer | Case ki poori detail, Accept/Decline | Full case detail, Accept/Decline |
-| `ActiveRescue` | rescuer | Call reporter, stepper, medical notes, complete | Call reporter, stepper, medical notes, complete |
-| `AnimalQr` | rescuer | QR + health record + share | QR + health record + share |
-| `RescuerProfile` | rescuer | Profile, duty switch, stats, jaanwar chips | Profile, duty switch, stats, animal chips |
-| `RescuerHistory` | rescuer | Complete ho chuke cases | Completed cases |
+| Rahul | 0 km | **0.99** | har cheez mein poora |
+| Sneha | ~15 km | **0.87** | door, par kutta sambhalti hai |
+| Priya | 0.5 km | **0.79** | bahut paas, par sirf **bird** sambhalti hai |
+| Amit | 0.4 km | chhaanta gaya | **busy** hai, to considered hi nahi |
 
-### 9.4 Dikhne ka dhancha (components, theme) / Look and feel (components, theme)
+Matlab **jaanwar ka type bonus hai, sakht rok nahi**: door wala capable rescuer, paas wale non-capable se aage nikal sakta hai. Aur agar sirf bird wala hi bacha ho, to wahi alert ho jayega.
 
-**Hinglish mein**
+### Escalation ka tareeka (naya, zyada pakka)
+Pehle sirf server ke andar ek timer tha (server restart par kho jata tha). Ab **do paraton ka** system hai ([escalationProcessor.js](animal-rescue-backend/src/services/escalationProcessor.js)):
 
-- **`theme.js`**: saare rang aur fonts ek jagah. Page ka rang **cream** (#F6F0E9), gehra **forest green** (#0E4B43) buttons aur headings ke liye, **lime** (#A6E46A) aur **orange** (#F5A524) jo dhyan kheenchte hain, **red/coral** decline ke liye. Buttons ke 4 size hain (`lg, md, sm, pill`) aur sab kam se kam ~44 point ke taaki ungli se dabana aasaan ho.
-- **`responsive.js`**: designs 390 pixel chaude phone ke hisaab se bane hain. `rs()` function kisi bhi phone par size ko thoda chhota/bada kar deta hai (0.82 se 1.1 guna), bade heading zyada badalte hain, chhota text kam (taaki padhne layak rahe). 600 pixel se chaude screen (tablet/browser) par designed size hi rehta hai.
-- **`components/`**: `AppButton` (8 tarah ke style: primary, lime, accent, success, outline, light, danger, soft), `ScreenBackground` (har page ka peeche ka rang aur design), `ScreenHeader` (upar ka hissa: chhota label, bada title, subtitle, left/right buttons), `SegmentedNav` (upar ki chhoti gol buttons ki patti: Home / Sign out...), `Heading` (aur `Accent` jo ek shabd ko alag rang deta hai), `Doodles` (chhote paw-print drawings).
-- **`data/adoptablePets.js`**: adoption screen ke 4 sample jaanwar. File mein likha hai ki baad mein ise API se badal dena hai.
-
-**In English**
-
-- **`theme.js`**: all colours and fonts in one place. The page colour is **cream** (#F6F0E9), deep **forest green** (#0E4B43) for buttons and headings, **lime** (#A6E46A) and **orange** (#F5A524) to draw attention, and **red/coral** for decline. Buttons have 4 sizes (`lg, md, sm, pill`), all at least ~44 points tall so they are easy to tap with a finger.
-- **`responsive.js`**: designs are made for a 390-pixel-wide phone. The `rs()` function nudges sizes up or down on other phones (0.82x to 1.1x); big headings change more, small text less (so it stays readable). On screens 600 pixels or wider (tablet/browser) the designed size is kept.
-- **`components/`**: `AppButton` (8 styles: primary, lime, accent, success, outline, light, danger, soft), `ScreenBackground` (the backdrop and pattern of each page), `ScreenHeader` (the top part: small label, big title, subtitle, left/right buttons), `SegmentedNav` (the small pill-button strip at the top: Home / Sign out...), `Heading` (and `Accent`, which colours one word differently), `Doodles` (small paw-print drawings).
-- **`data/adoptablePets.js`**: the 4 sample animals for the adoption screen. The file itself notes that it should later be replaced by an API call.
+1. Har alert ke saath database mein **Escalation record** (`expiresAt` ke saath) banta hai. Yeh restart ke baad bhi bachta hai.
+2. Ek **background checker** har 15 second mein dekhta hai: "koi alert expire hua?"
+3. Saath mein purana **5 minute ka in-memory timer** bhi hai.
+4. Dono ek hi record ko **atomic tareeke se "claim"** karte hain (`pending → processing`), to koi case do baar escalate nahi hota. Ek se zyada server chalein tab bhi yahi bachata hai.
+5. Agar koi server beech mein mar jaye aur record "processing" mein atak jaye, to **2 minute baad** wo wapas `pending` ho jata hai.
+6. Server restart par bhi **2 second baad ek scan** chalta hai, jo band rehne ke dauran expire hui alerts pakadta hai.
 
 ---
 
-## 10. Demo mode: bina database ke / Demo mode: without a database
+## 7. AI ka kaam: urgency aur photo check
 
-### Hinglish mein
+Dono kaam **Google Gemini** se hote hain, aur dono **backend mein** hote hain taaki API key phone mein na jaye. Key `.env` mein `GEMINI_API_KEY` hai, model ka naam `GEMINI_MODEL`.
 
-**Problem:** MongoDB har laptop par installed nahi hota. Phir bhi project chalna chahiye, khaas kar demo ke din.
+### A. Urgency (text se) ([aiTriageService.js](animal-rescue-backend/src/services/aiTriageService.js))
+- Gemini ko **jaanwar ka type aur description** jata hai. (Photo ka sirf link text ke roop mein jata hai, **photo khud nahi**.)
+- Sakht niyam prompt mein: sirf LOW/MEDIUM/HIGH; **bimari nahi batani, dawai nahi batani, jeene-marne ka andaza nahi**; 1-2 chhote vaakya ki safe salaah.
+- **5 second** ka limit. Key na ho, error ho, ya der ho, to **keyword wala plan B**: "bleed", "blood", "accident", "fracture"... mile to HIGH; "minor", "scratch"... mile to LOW; warna MEDIUM. Citizen ko tab bhi safe salaah milti hai.
 
-**Hal:** `devStore.js`. Jab server start hota hai aur MongoDB se 5 second mein nahi jud pata, tab:
+### B. Photo check (vision) ([imageValidationService.js](animal-rescue-backend/src/services/imageValidationService.js))
+Yeh naya hai. Gemini photo **dekhta hai** aur chaar haan/naa sawaal ka jawab deta hai:
 
-1. Server band **nahi** hota. Console mein likhta hai "Running in demo mode".
-2. Har controller pehle dekhta hai `isDbConnected()` (matlab MongoDB sach mein jud chuka hai?). Nahi, to MongoDB ki jagah **memory ke "Map"** (naam se cheez dhoondne wali list) use karta hai: `usersMap`, `rescuersMap`, `casesMap`, `animalsMap`.
-3. Yeh data **`data/dev-store.json`** mein bhi save hota hai, isliye server restart karne par accounts, reports aur animals **wapas mil jaate hain**.
+| Sawaal | Matlab |
+|---|---|
+| `realAnimal` | kya asli jeeta-jaagta jaanwar dikh raha hai? |
+| `aiGenerated` | kya photo AI/CGI se bani lagti hai? |
+| `professionalOrWeb` | kya stock, internet, magazine ya watermark wali photo hai? |
+| `screenOrPrint` | kya kisi screen ya print ki photo hai? |
 
-**Save kaise hota hai (sambhal ke):**
-- Har badlav par save ka timer **0.25 second** ke liye lagta hai. Is bech mein 10 badlav ho to ek hi baar save hota hai (kaam kam, disk par bojh kam).
-- Pehle `dev-store.json.tmp` naam ki **alag file** mein likhta hai, phir use asli file ka naam de deta hai. Isse beech mein bijli jaye ya crash ho to asli file kabhi aadhi-adhuri nahi hoti.
-- Server band karte waqt (`Ctrl+C`) ek aakhri baar save karta hai.
-- Agar file padhi hi na jaye (kharab ho gayi), to use `.corrupt-<time>` naam deke side mein rakh deta hai, aur saaf slate se shuru karta hai.
-- Dates ko JSON mein text banakar likhta hai aur padhte waqt wapas "date" bana leta hai.
-- Chaho to band karo: `DEV_STORE_PERSIST=false`. Chaho to kahin aur rakho: `DEV_STORE_FILE=/kuch/path.json`. Poora reset: `data/dev-store.json` delete kar do.
+Photo tabhi **valid** hai jab `realAnimal` true ho aur baaki teen false. **Zakhm dikhna zaroori nahi**, kyunki andar ki chot ya zehar bahar se nahi dikhte.
 
-**Pehle se bhara hua data (seed):**
-- Citizen **Ananya Sharma**, phone `9876543210`, password `password123`.
-- Rescuer **Rajesh Kumar**, phone `9845012345`, password `password123`. Organization: *Bengaluru Animal Rescue Squad (BARS)*, jaanwar: dog, cat, cattle, bird. Verified. 14 cases kar chuka hai, response rate 0.95.
-- Do sample alert (sirf jab koi case ho hi nahi): Indiranagar mein kutta (HIGH) aur Koramangala mein billi ka bachcha (MEDIUM).
+Natije teen tarah ke: `valid`, `invalid` (wajah ke saath), `unavailable` (check chal hi nahi paya). **`unavailable` mein photo kabhi accept nahi hoti**, par app "photo ke bina bhejo" ka raasta deti hai.
 
-**Kya demo mode mein nahi chalta:** automatic rescuer chunna, 5 minute ka timer, 3 koshishein, coordinator ko apne aap alert jana. Yeh sab MongoDB wale raaste mein hain (section 11 mein is par aur likha hai).
+Bharose ki seemayein (code ke comment mein bhi likhi hain): yeh **AI ki raay hai, saboot nahi**. Internet se copy ki hui ek aam-si dikhne wali asli photo bachke nikal sakti hai, aur bahut asli lagti AI photo bhi. **Sirf camera se turant li hui photo** hi pakki guarantee hai.
 
-### In English
-
-**Problem:** not every laptop has MongoDB installed. The project should still run, especially on demo day.
-
-**Solution:** `devStore.js`. When the server starts and cannot connect to MongoDB within 5 seconds:
-
-1. The server does **not** stop. It prints "Running in demo mode" to the console.
-2. Every controller first checks `isDbConnected()` (is MongoDB really connected?). If not, it uses **in-memory "Maps"** (lists that look things up by name) instead of MongoDB: `usersMap`, `rescuersMap`, `casesMap`, `animalsMap`.
-3. This data is also saved to **`data/dev-store.json`**, so after a server restart the accounts, reports and animals **come back**.
-
-**How saving works (carefully):**
-- Every change starts a save timer of **0.25 seconds**. If 10 changes happen in between, there is just one save (less work, less disk load).
-- It first writes to a **separate file** called `dev-store.json.tmp`, then renames it to the real file. So if the power goes or the program crashes midway, the real file is never left half-written.
-- When the server is stopped (`Ctrl+C`), it does one last save.
-- If the file cannot be read (it got corrupted), it is set aside with the name `.corrupt-<time>` and the server starts with a clean slate.
-- Dates are written to JSON as text and turned back into real dates when read.
-- To turn saving off: `DEV_STORE_PERSIST=false`. To store it elsewhere: `DEV_STORE_FILE=/some/path.json`. For a full reset: delete `data/dev-store.json`.
-
-**Pre-filled data (seed):**
-- Citizen **Ananya Sharma**, phone `9876543210`, password `password123`.
-- Rescuer **Rajesh Kumar**, phone `9845012345`, password `password123`. Organization: *Bengaluru Animal Rescue Squad (BARS)*, animals: dog, cat, cattle, bird. Verified. 14 completed cases, response rate 0.95.
-- Two sample alerts (only when there are no cases at all): a dog in Indiranagar (HIGH) and a kitten in Koramangala (MEDIUM).
-
-**What does not work in demo mode:** automatic rescuer choosing, the 5-minute timer, the 3 attempts, and the automatic alert to the coordinator. All of that is on the MongoDB path (more on this in section 11).
+Bachav ke upay: ek retry (503/429/timeout par), poore check ka 20 second ka hard cap, `uploadLimiter` (har 15 minute mein 30 uploads, kyunki har upload ek Gemini call hai).
 
 ---
 
-## 11. Kya asli hai, kya abhi adhura / What is real, what is unfinished
+## 8. Backend ek-ek hissa
 
-### Hinglish mein
+### 8.1 Shuruaat
+- **[server.js](animal-rescue-backend/server.js):** HTTP server banata hai, Socket.IO chalu karta hai, port 5000 par sunta hai, database se judta hai (fail ho to demo mode), **escalation checker** shuru karta hai, aur band hote waqt saaf-suthra shutdown karta hai.
+- **[app.js](animal-rescue-backend/src/app.js):** `helmet` (security headers), CORS, JSON padhna (10 MB tak), `/uploads` static, `/api/v1/health`, 11 route groups, galat address par JSON 404, aur error handler.
 
-Yeh section sabse zaroori hai agar aap demo ya viva dene wali ho. Project ki `README.md` poora plan batata hai. Code ka kuch hissa us plan se **aage-peeche** hai. Neeche saaf-saaf likha hai ki kaunsa hissa asli kaam kar raha hai aur kaunsa abhi tayyari mein hai.
+### 8.2 Security ki parten
+| Parat | Kaam |
+|---|---|
+| **Helmet** | browser-side security headers |
+| **CORS** | `CORS_ORIGIN` se. Production mein **zaroori**, na ho to server start hi nahi hota. |
+| **JWT config** ([jwt.js](animal-rescue-backend/src/config/jwt.js)) | Production mein secret **kam se kam 32 akshar** aur kamzor/default na ho, warna server band. Dev mein sirf warning. |
+| **bcrypt** | password kabhi seedha save nahi, hash hota hai |
+| **Rate limiters** ([rateLimiter.js](animal-rescue-backend/src/middleware/rateLimiter.js)) | login 30, report 25, upload 30, triage 35, har 15 minute har IP se |
+| **Validation** ([validation.js](animal-rescue-backend/src/middleware/validation.js)) | phone, password (6+), role, lat/long ki range, text ki lambai |
+| **Role guards** ([auth.js](animal-rescue-backend/src/middleware/auth.js)) | `protect` (token zaroori), `optionalProtect` (guest bhi), `authorize('rescuer')` |
+| **Password reset** | 64-hex random token, **SHA-256 hash** karke save, 15 minute, ek baar, aur "account hai ya nahi" ka pata nahi chalne deta |
+| **Socket auth** | bina valid token ke socket judta hi nahi; room mein jaane par role check |
+| **Photo guard** | sirf AI-checked photo ka URL hi report mein chalta hai |
 
-**Asli kaam kar raha hai (tests aur code dono se pakka):**
-- Account banana, login, token, role guard.
-- Report, guest report, AI/keyword urgency, case ka timeline.
-- Rescuer ka score, ranking, 3 koshish, 5 minute ka timer, decline par agla rescuer (MongoDB ke saath).
-- Accept, status ki poori seedhi, complete, animal record, QR, QR se public lookup.
-- Coordinator ke server raaste (atke cases, haath se assign, approve/reject, stats).
-- Bengaluru ke 7 emergency numbers.
-- Demo mode aur uski saving.
-- Mobile ki saari 15 screens aur unka server se judna.
+### 8.3 Middleware kya hai
+"Beech wala guard". Request controller tak pahunchne se pehle har middleware ya `next()` bolkar aage jane deta hai, ya wahin rok deta hai (jaise 401). Ek asli line padho:
+
+```js
+router.post('/', reportLimiter, reportValidation, optionalProtect, reportController.createReport);
+```
+Left se right: pehle limit check, phir input check, phir "kaun hai", phir asli kaam.
+
+### 8.4 Routes aur controllers
+**Routes** sirf "address book" hain. **Controllers** asli kaam karte hain: input lo → check karo → kaam karo → jawab bhejo. Har controller mein MongoDB wali shaakha aur demo-store wali shaakha dono hoti hain.
+
+| Controller | Kaam |
+|---|---|
+| authController | register, login, forgot/reset password |
+| reportController | report lena, duplicate rokna, AI, dispatch |
+| caseController | case dekhna, status aage badhana, complete par animal + QR |
+| dispatchController | rescuer ka accept, decline, active, nearby |
+| rescuerController | profile, Online/Busy, location, device token, list |
+| animalController | animal records, QR image banana, public QR lookup |
+| adoptionController | adoption listings aur requests |
+| coordinatorController | atke cases, manual assign, rescuer approve/reject, stats |
+| contactController | helpline list |
+
+### 8.5 Services (dimaag)
+- **dispatchService:** score, ranking, dispatch, accept, decline.
+- **escalationProcessor:** background escalation (section 6).
+- **aiTriageService:** urgency (section 7A).
+- **imageValidationService:** photo check (section 7B).
+- **notificationService:** rescuer ko **asli FCM push** (agar Firebase configure ho aur token ho; invalid token apne aap hata deta hai). Push fail ho to **emergency ka case kabhi nahi tootta**. Citizen aur coordinator ke notification abhi **sirf console mein print** hote hain.
+
+### 8.6 Models (6)
+| Model | Kya rakhta hai |
+|---|---|
+| **User** | naam, phone (unique), password hash, role, reset token ka hash |
+| **Rescuer** | organization, kaun se jaanwar, location, available, activeCaseId, completedCasesCount, responseRate, fcmToken, verification |
+| **Case** | reporter, jaanwar, photo, location, urgency, status, timeline, notes, guidance, clientRequestId (unique) |
+| **Escalation** | har alert ka hisaab: kisko, kab, `expiresAt`, jawab (pending/processing/accepted/declined/timeout/cancelled/coordinator_escalated), kitne second mein |
+| **Animal** | permanent record: photos, found location, notes, treatment, status, QR image |
+| **Adoption** | adopt hone layak jaanwar: species, breed, age, vaccinated, requests (naam, phone, area, reason, status) |
+
+### 8.7 Utils
+- **devStore.js:** demo mode ka memory + `dev-store.json` (section 10).
+- **distance.js:** do GPS points ki doori (Haversine).
+- **pagination.js:** `?page=` aur `?limit=` (default 20, max 100).
+- **rescuerLookup.js:** login kiye user ka rescuer profile dhoondna.
+- **checkedPhoto.js:** photo ka URL sach mein hamare upload route ka hai ya nahi.
+
+---
+
+## 9. API endpoints
+
+Base: `http://<PC ka address>:5000/api/v1`. Token header: `Authorization: Bearer <token>`.
+
+**Status codes:** 200/201 theek, 400 galat input, 401 login nahi, 403 role galat, 404 nahi mila, 409 abhi ki halat se takrao, 422 photo invalid, 429 bahut zyada requests, 503 service/database nahi.
+
+| Endpoint | Kaun | Kya karta hai |
+|---|---|---|
+| `GET /health` | sab | server theek hai, `database: mongodb/demo` |
+| `POST /auth/register`, `/auth/login` | sab | account, token |
+| `POST /auth/forgot-password`, `/auth/reset-password` | sab | password recovery |
+| `POST /upload` | optional | photo AI-check ke baad store |
+| `POST /reports` | optional | emergency report |
+| `POST /triage` | sab | sirf urgency (case banaye bina) |
+| `GET /cases/my-reports`, `GET /cases` | login | apne cases (role ke hisaab se), page/limit |
+| `GET /cases/:id` | optional | ek case (guest apni report follow kare) |
+| `PATCH /cases/:id/status` | rescuer, coordinator, admin | status aage |
+| `GET /dispatch/nearby`, `/dispatch/active` | rescuer | alerts, abhi ka rescue |
+| `POST /dispatch/:id/accept`, `/decline` | rescuer | jawab |
+| `GET/POST /rescuers/profile` | rescuer | profile |
+| `PATCH /rescuers/availability`, `/location` | rescuer | Online/Busy, jagah |
+| `POST /rescuers/device-token` | rescuer | push ke liye phone ka token |
+| `GET /rescuers` | coordinator, admin | rescuer list (phone ke saath) |
+| `GET /animals/qr/:id` | **sab (public)** | QR se animal ki history |
+| `GET /animals`, `/animals/:id`, `/animals/case/:caseId` | optional | records |
+| `POST/PATCH /animals` | rescuer, coordinator, admin | profile banana/badalna |
+| `GET /adoptions`, `/adoptions/:id` | sab | listings (page/limit, `?species=`) |
+| `POST /adoptions/:id/requests` | sab | adopt karne ki request |
+| `POST /adoptions`, `PATCH /adoptions/:id`, `GET /adoptions/:id/requests` | staff | listing sambhalna |
+| `DELETE /adoptions/:id` | coordinator, admin | listing hataana |
+| `GET /contacts` | sab | 7 helpline (`?category=`, `?search=`) |
+| `GET /coordinator/cases` | coordinator, admin | atke cases (page/limit) |
+| `POST /coordinator/cases/:id/assign` | coordinator, admin | haath se rescuer |
+| `PATCH /coordinator/rescuers/:id/verify` | coordinator, admin | approve/reject |
+| `GET /coordinator/stats` | coordinator, admin | dashboard ke numbers |
+
+**Socket.IO events** (live, login token ke saath):
+- Client se: `join_case`, `leave_case`, `rescuer_location_update`.
+- Server se: `rescuer_location`, `case_status`, `case_created`, `case_assigned` (aur unke `case:updated`, `rescuer:location` jaise alias).
+- Rescuer ya coordinator ke alawa koi location nahi bhej sakta, aur status socket se nahi badalta (sirf REST se).
+
+---
+
+## 10. Database: MongoDB Atlas aur demo mode
+
+**MongoDB** data ko "documents" (JSON jaise) mein rakhta hai. **Atlas** uska cloud version hai. **Mongoose** JavaScript aur MongoDB ke beech ka translator hai. Collections: `users`, `rescuers`, `cases`, `animals`, `escalations`, `adoptions`.
+
+### Atlas se kaise judte hain
+1. Atlas par cluster banao.
+2. **Database User** banao (username + password).
+3. **Network Access** mein apna **IP allow karo**. (Sabse aam galti yahi hai. Aapke Wi-Fi ka IP badalne par phir se judna padta hai. Testing mein `0.0.0.0/0` chalta hai, launch par nahi.)
+4. Connection string copy karke `animal-rescue-backend/.env` mein `MONGO_URI=...` daalo. Password mein `@` ya `#` ho to URL-encode karo.
+5. Server restart. `GET /health` mein `"database":"mongodb"` dikhna chahiye.
+6. `npm run seed` chalao (4 rescuers, 1 citizen, 1 coordinator).
+
+Code: [db.js](animal-rescue-backend/src/config/db.js) `mongoose.connect(uri, { serverSelectionTimeoutMS: 5000 })` karta hai. **Fail hone par server band nahi hota**, demo mode mein chala jata hai. Har controller `isDbConnected()` poochta hai.
+
+### Indexes (tez khoj ke liye)
+cases: citizen, assignedRescuer, status, timeline.status, `clientRequestId` (unique); rescuers: `available + activeCaseId`, `fcmToken`; escalations: `status + expiresAt`, `caseId + attemptNumber`; adoptions: `status + species`; users: phone (unique).
+
+### Demo mode
+Database na ho to data **memory** mein rehta hai aur [devStore.js](animal-rescue-backend/src/utils/devStore.js) use `data/dev-store.json` mein save karta hai (restart ke baad bhi wapas aata hai). `DEV_STORE_PERSIST=false` se saving band.
+
+| | MongoDB mode | Demo mode |
+|---|---|---|
+| Data | Atlas (cloud, permanent) | memory + `dev-store.json` |
+| Auto rescuer matching | **haan** | **nahi** |
+| Escalation (5 min, 3 koshish) | haan | nahi (matching hi nahi) |
+| Demo accounts | `npm run seed` se (password `rescuer123`) | built-in (password `password123`) |
+| Adoption listings | khali shuru hoti hai | 4 demo listings pehle se |
+
+Demo accounts: demo mode mein citizen `9876543210` (Ananya) aur rescuer `9845012345` (Rajesh). MongoDB seed ke baad citizen `9888888888`, rescuers `9876543210...213`, coordinator `9999999999`. **Ek hi phone number dono mode mein alag insaan hota hai!** Login screen ke "Fill Demo" button `/health` dekhkar sahi account bharte hain.
+
+---
+
+## 11. Mobile app ek-ek hissa
+
+### 11.1 React Native ke bunyadi concepts (is project se)
+- **Components:** `View` (dabba), `Text`, `Image`, `TextInput`, `TouchableOpacity` (dabane wali cheez), `ScrollView`. Saara text `<Text>` ke andar hona chahiye.
+- **Props:** component ko diye gaye inputs (jaise `AppButton title="Submit"`).
+- **Style:** `StyleSheet.create` ke objects, flexbox (default column), koi CSS file nahi. `rs()` ([responsive.js](mobile/src/responsive.js)) screen ki chaudai ke hisaab se size badalta hai.
+- **Navigation:** React Navigation ka stack. `navigate`, `replace`, `goBack`, aur `route.params` se data.
+- **Expo:** tools ka dibba (location, image picker, notifications, fonts). **Expo Go** se phone par bina build ke chala sakte hain.
+
+### 11.2 Hooks jo is project mein hain
+| Hook | Kitni baar | Kaam | Example |
+|---|---|---|---|
+| `useState` | 59 | screen ki yaaddasht | form ke fields, loading |
+| `useCallback` | 10 | function ko wahi rakhna | `fetchCases` |
+| `useEffect` | 7 | screen ke baad kuch chalana (+ safai) | timer, data load |
+| `useFocusEffect` | 5 | screen **har baar dikhne par** chalana | rescuer home ka polling |
+| `useRef` | 3 | bina redraw ke yaaddasht | `sendingRef` (double-tap guard) |
+| `useMemo`, `createContext`, `useContext` | 1 | sab screens ko login ki jaankari | `SessionContext`, `useSession()` |
+| `useFonts`, `useSafeAreaInsets`, `useWindowDimensions` | 1 | library ke hooks | fonts, notch, screen ki chaudai |
+
+### 11.3 Screens
+**Shared (3):** Welcome, Auth (login/sign up, role chunna, Fill Demo), ForgotPassword (do kadam: phone → code + naya password).
+
+**Citizen (7):**
+- CitizenHome: 3 recent reports, report karne ka bada button.
+- ReportEmergency: photo (camera/gallery) → turant AI check → type → description → location → Submit. Double-tap aur retry se bachav.
+- ReportSubmitted: urgency aur safe salaah.
+- CaseTracking: timeline, rescuer ki jaankari, **map** (RescueMapView), socket se live, nahi to 6 second polling.
+- MyReports, EmergencyContacts (server se 7, net na ho to app mein 4 built-in), Adoption (server se listings, filters, request form).
+
+**Rescuer (6):** Home (alerts, Online/Busy, har 8 second refresh), RescueRequest (case ka detail, Accept/Decline), ActiveRescue (progress ke buttons, notes, reporter ko call, map, live location bhejna), AnimalQr (record + QR + share), Profile, History.
+
+**Coordinator (7):** Home (stats cards: Total, Escalated, Active, Completed, Available, Total Rescuers), EscalatedCases (infinite scroll), ActiveCases, CoordinatorCaseDetail (map, history), RescuerSelection (kaun paas, free, capable), CoordinatorRescuers (directory), Profile.
+
+### 11.4 Services (screens ke peeche ka kaam)
+| File | Kaam |
+|---|---|
+| [api.js](mobile/src/services/api.js) | server se baat ka **ek hi dwaar**. Token lagana, timeout (6 s, report 30 s), photo upload (45 s), offline message, token expire par auto sign-out. Backend ka address `EXPO_PUBLIC_API_URL` se, warna Metro ke address se. |
+| [socket.js](mobile/src/services/socket.js) | Socket.IO: judna, case room, location bhejna (throttled), reconnect |
+| [notifications.js](mobile/src/services/notifications.js) | rescuer ke liye push ki ijazat, device token server ko bhejna, tap par `RescueRequest` kholna |
+| [location.js](mobile/src/services/location.js) | GPS aur address (phone ka geocoder, nahi to OpenStreetMap) |
+| [storage.js](mobile/src/services/storage.js) | phone ki diary (guest ki reports) |
+| [dedupe.js](mobile/src/services/dedupe.js) | purani duplicate reports ek hi dikhana |
+| notify.js, rescuerErrors.js | alert/error message |
+| mockTriage.js | purana, ab kisi screen mein use nahi |
+
+### 11.5 Live map ka tareeka
+[RescueMapView.js](mobile/src/components/RescueMapView.js) `react-native-maps` (Google Maps) use karta hai. Agar **Expo Go ya web** ho, ya **API key na ho**, to map ki jagah **coordinates, doori aur external navigation link** dikhte hain (crash nahi hota). Asli map ke liye `EXPO_PUBLIC_GOOGLE_MAPS_API_KEY` aur **development build** chahiye.
+
+---
+
+## 12. Kya asli hai, kya abhi adhura
+
+**Asli kaam kar raha hai (code aur tests se pakka):**
+- Login, token, role guard, password reset, rate limit, validation.
+- Photo upload + AI photo check, report, duplicate rokna, AI urgency, case timeline.
+- Rescuer ka score, ranking, 3 koshish, 5 minute escalation (persistent), decline par agla rescuer (MongoDB ke saath).
+- Accept, status ki poori seedhi, complete, animal record, QR, public QR lookup.
+- Coordinator ke server routes **aur mobile screens**.
+- Adoption (server se), helpline numbers, demo mode, Socket.IO live tracking.
+- Mobile ki 23 screens.
 
 **Abhi adhura ya plan se alag:**
 
 1. **README ki technology list vs asli code.**
-   - README mein *Firebase Authentication* hai. Code mein apna login hai: phone + password, `bcrypt` se hash, aur JWT token.
-   - README mein *Firebase Cloud Messaging* (push) hai. Code mein `notificationService.js` sirf console mein print karta hai.
-   - README mein *Cloudinary* (photo) hai. Code mein photo upload server ke local folder `public/uploads` mein jata hai (multer se).
-   - README mein *Google Maps* hai. App mein koi map nahi hai. Address ke liye phone ka apna geocoder, aur uske na chalne par OpenStreetMap use hota hai.
-   - *Gemini* asli hai, par sirf tab jab `GEMINI_API_KEY` set ho.
-
-2. **Photo rescuer tak nahi pahunchti.** Report karte waqt phone `photoUrl` mein photo ka **phone ke andar ka path** bhejta hai. Server ka `POST /upload` bana hua hai (10 MB, jpeg/png/webp/gif), par app use bulati hi nahi. Isliye rescuer ke phone par citizen ki photo load nahi hoti. Rescuer screen par photo dikhane ka code hai, par asal mein tab dikhegi jab photo kisi aise web address par ho jo sab dekh sakein.
-
-3. **Live location phone par nahi.** Server ka Socket.IO taiyar hai, par `mobile/package.json` mein koi socket library hi nahi hai. Citizen ki tracking screen 6 second mein status poochkar chalti hai (polling). Rescuer ki live position ya map nahi dikhta.
-
-4. **Demo mode mein automatic matching nahi.** `reportController` mein rescuer chunne ka kaam sirf `isDbConnected()` hone par chalta hai. Demo mode mein report `reported` rehti hai aur kisi ko diya nahi jata, isliye **har rescuer ko woh khula case dikhta hai** (database mode mein case sirf chune hue rescuer ko dikhta hai).
-
-5. **Jaanwar ke naam aapas mein mel nahi khate.** Citizen ki screen par chips hain: Dog, Cat, **Cow**, Bird, **Monkey**, Other. Rescuer ke sign-up par: dog, cat, **cattle**, bird, **wildlife**. Score mein milan **seedha shabd-barabar** (chhote-bade akshar ka fark nahi) se hota hai, to `cow` ka `cattle` se aur `monkey` ka `wildlife` se milan **nahi** hota, aur "capability" ke 20% number nahi milte. Aasaan fix: dono jagah ek hi naam rakho (jaise `cattle`, `wildlife`).
-
-6. **Coordinator ki mobile screen nahi hai.** Server ke raaste hain, par app mein koi coordinator screen nahi. Demo mode mein coordinator account bhi pehle se nahi hai (sirf `npm run seed` se, MongoDB mein).
-
-7. **Rescuer Profile aur History ab asli hain** (pehle nakli data tha). Profile server se naam, organization, completed rescues, response rate aur Online/Busy padhti hai. "Avg Arrival" tab tak `-` dikhta hai jab tak server ke paas average response time nahi hota. History mein sirf **is rescuer ke** completed cases aate hain.
-
-8. **"Your Recent Reports" aur "My Reports" ab dono sirf aapki apni reports dikhate hain.** Login ho to server se (live status ke saath), guest ho to is phone ki diary se.
-
-9. **QR scan karne ka camera app mein nahi hai.** Server public lookup deta hai aur `api.getAnimalByQr` bana hai, par scanner screen nahi. QR ke andar ka `lookupUrl` (`animalrescue.bengaluru.gov.in/...`) ek namune ka address hai; is project mein us address par koi page nahi banaya gaya.
-
-10. **Security ke kuch dhile hisse (prototype ke liye theek, launch se pehle kasna zaroori):**
-    - Agar `.env` mein `JWT_SECRET` na ho to code ka default secret use hota hai.
-    - `cors` sabko ijazat deta hai.
-    - `GET /cases/:id` bina login ke khula hai (taaki guest apni report track kar sake). Case ki id lambi aur andaaze se bahar hoti hai, par jiske paas id ho woh case dekh sakta hai.
-    - **Theek ho chuke:** public sign-up ab sirf `citizen` aur `rescuer` banata hai (coordinator/admin sirf `npm run seed` se). Status badalna aur Accept/Decline ab sirf logged-in rescuer ke liye hai (guest ko `401`, citizen ko `403`). Rescuers ki list (phone numbers ke saath) ab sirf coordinator/admin ko milti hai.
-
-11. **Adoption sirf phone mein.** 4 sample jaanwar hain aur request phone ki diary mein jati hai, server ko nahi.
-
-12. **Ek chhoti baat:** README kehta hai AI fail hone par "MEDIUM" lagta hai. Code mein pehle keyword dekhta hai (bleeding jaisa shabd mile to HIGH, minor jaisa mile to LOW), aur kuch na mile tabhi MEDIUM. Yeh README se zyada samajhdaar hai, bas README ko update kar do.
-
-### In English
-
-This section is the most important if you are giving a demo or viva. The project's `README.md` describes the full plan. Some parts of the code are **ahead of or behind** that plan. Below it is stated plainly which parts really work and which are still in progress.
-
-**Really working (confirmed by both the code and the tests):**
-- Creating accounts, login, tokens, role guards.
-- Reports, guest reports, AI/keyword urgency, the case timeline.
-- Rescuer scoring, ranking, 3 attempts, the 5-minute timer, next rescuer on decline (with MongoDB).
-- Accept, the whole status ladder, complete, animal record, QR, public lookup from the QR.
-- The coordinator's server routes (stuck cases, manual assign, approve/reject, stats).
-- The 7 Bengaluru emergency numbers.
-- Demo mode and its saving.
-- All 15 mobile screens and their connection to the server.
-
-**Still unfinished or different from the plan:**
-
-1. **The README's technology list vs the real code.**
-   - The README lists *Firebase Authentication*. The code has its own login: phone + password, hashed with `bcrypt`, and a JWT token.
-   - The README lists *Firebase Cloud Messaging* (push). In the code, `notificationService.js` only prints to the console.
-   - The README lists *Cloudinary* (photos). In the code, photo uploads go to the server's local `public/uploads` folder (through multer).
-   - The README lists *Google Maps*. The app has no map. For addresses it uses the phone's own geocoder, and OpenStreetMap if that fails.
-   - *Gemini* is real, but only when `GEMINI_API_KEY` is set.
-
-2. **The photo does not reach the rescuer.** When reporting, the phone sends the photo's **path inside the phone** as `photoUrl`. The server's `POST /upload` exists (10 MB, jpeg/png/webp/gif), but the app never calls it. So the citizen's photo will not load on the rescuer's phone. The rescuer screen has code to show a photo, but it will only really work once the photo lives at a web address everyone can reach.
-
-3. **Live location is not on the phone.** The server's Socket.IO is ready, but `mobile/package.json` has no socket library at all. The citizen's tracking screen works by asking for the status every 6 seconds (polling). There is no live rescuer position or map.
-
-4. **No automatic matching in demo mode.** In `reportController`, the rescuer-choosing step runs only when `isDbConnected()` is true. In demo mode the report stays `reported` and is given to nobody, so **every rescuer sees that open case** (with a database, a case is shown only to the rescuer it was sent to).
-
-5. **Animal names do not match.** The citizen screen has chips: Dog, Cat, **Cow**, Bird, **Monkey**, Other. The rescuer sign-up has: dog, cat, **cattle**, bird, **wildlife**. The score matches by **exact word** (ignoring capital letters), so `cow` does **not** match `cattle` and `monkey` does **not** match `wildlife`, and the 20% "capability" points are lost. An easy fix: use the same names in both places (such as `cattle`, `wildlife`).
-
-6. **No coordinator screen in the mobile app.** The server routes exist, but the app has no coordinator screen. In demo mode there is also no pre-made coordinator account (only `npm run seed`, into MongoDB, creates one).
-
-7. **Rescuer Profile and History are now real** (they used to show sample data). The profile reads the name, organization, completed rescues, response rate and Online/Busy from the server. "Avg Arrival" shows `-` until the server has an average response time. History lists only **this rescuer's** completed cases.
-
-8. **"Your Recent Reports" and "My Reports" now both show only your own reports.** When logged in they come from the server (with live status); as a guest they come from this phone's notebook.
-
-9. **There is no QR-scanning camera in the app.** The server offers a public lookup and `api.getAnimalByQr` exists, but there is no scanner screen. The `lookupUrl` inside the QR (`animalrescue.bengaluru.gov.in/...`) is a sample address; no page has been built at that address in this project.
-
-10. **Some security loose ends (fine for a prototype, must be tightened before launch):**
-    - `GET /cases/:id` is open without a login (so a guest can follow their report). A case id is long and unguessable, but anyone who has the id can read that case.
-    - **Already fixed:** public sign-up now creates only `citizen` and `rescuer` accounts (coordinator/admin only through `npm run seed`). Changing a status and Accept/Decline are now only for a logged-in rescuer (`401` for a guest, `403` for a citizen). The rescuer list (with phone numbers) is now for coordinators / admins only.
-    - If `.env` has no `JWT_SECRET`, a default secret from the code is used.
-    - `cors` allows everyone.
-
-11. **Adoption is phone-only.** There are 4 sample animals and the request goes to the phone's notebook, not to the server.
-
-12. **One small thing:** the README says the AI fallback is "MEDIUM". The code first looks for keywords (a word like bleeding gives HIGH, a word like minor gives LOW), and uses MEDIUM only if nothing matches. That is smarter than the README says; just update the README.
+   - Firebase **Authentication** use nahi hota. Apna login hai: phone + password, bcrypt, JWT.
+   - Firebase **FCM push** asli hai, par tab jab server par credentials hon **aur** phone ka token mile. **Expo Go mein Android par push notifications chalte nahi** (Expo ne Expo Go se hata diye, docs se confirm kar lena). Asli push ke liye development build ya APK chahiye.
+   - **Cloudinary** asli hai jab 3 settings hon. Na hon to dev mein local disk, aur **production mein upload 503** deta hai.
+   - **Google Maps** asli hai jab API key ho aur dev build ho, warna coordinates wala fallback.
+   - **Gemini** asli hai jab `GEMINI_API_KEY` ho.
+2. **Demo mode mein auto matching nahi** (dispatch sirf MongoDB ke saath)
+3. **Jaanwar ke naam aapas mein mel nahi khate.** Citizen screen: Dog, Cat, **Cow**, Bird, **Monkey**, Other. Rescuer sign-up: dog, cat, **cattle**, bird, **wildlife**. Score mein milan seedha shabd-barabar se hota hai, to `cow`/`cattle` aur `monkey`/`wildlife` **nahi milte** aur 20% "capability" ke number chhoot jaate hain. Aasaan fix: dono jagah ek hi naam.
+4. **Rescuer ki verification asal mein lagu nahi.** `Rescuer` model mein `isVerified` aur `verificationStatus` **default mein "approved"/true** hain, aur dispatch un par dhyan hi nahi deta. Matlab **jo bhi rescuer ke roop mein sign up kare, usko turant alerts milte hain.** Sarkar ya NGO ke bharose ke liye default `pending` aur dispatch mein sirf `approved` hona chahiye.
+5. **Citizen aur coordinator ko asli notification nahi.** Sirf rescuer ko push jata hai. Baaki console mein print hote hain.
+6. **ETA (kitne minute door)** nahi dikhta. PRD mein tha. Abhi sirf doori dikhti hai.
+7. **Guest ke liye live map nahi.** Socket ko login token chahiye, to guest ka tracking 6 second ke polling par chalta hai (code padhkar ka andaza).
+8. **Password reset ka SMS nahi.** Dev mein code response mein hi aa jata hai. Production mein SMS/WhatsApp gateway (jaise Twilio ya MSG91) lagana padega.
+9. **QR scan karne wala camera app mein nahi.** Server public lookup deta hai, par scanner screen nahi. QR ke andar ka link (`animalrescue.bengaluru.gov.in`) ek sample address hai.
+10. **Hindi aur Kannada nahi.** App sirf English mein hai (PRD mein good-to-have tha).
+11. **Adoption listing banane ki screen nahi.** API hai (`POST /adoptions`), par koi screen nahi. MongoDB mode mein listing khali shuru hoti hai, aur seed script adoption nahi bharti.
+12. **Offline contacts poori tarah offline nahi.** App mein 4 built-in numbers hain, baaki 7 server se aate hain. Phone mein poori list save nahi hoti.
+13. **`trust proxy` set nahi hai** ([app.js](animal-rescue-backend/src/app.js)). Render ya Railway jaise proxy ke peeche rate limiter **sabko ek hi insaan samajh sakta hai**. Deploy se pehle `app.set('trust proxy', 1)` zaroori.
+14. **Socket.IO ka CORS `*`** hai (mobile ke liye theek, web ke liye kasna).
+15. **`mobile/.env` mein backend ka IP likha hua hai** (`EXPO_PUBLIC_API_URL=http://<IP>:5000/api/v1`). Yeh IP-detection ko **override** karta hai. Wi-Fi badalne par isse update karo (ya line hata do, tab app Metro ke address se khud dhoondh legi).
+16. **Expo SDK 57 vs Expo Go.** Play Store ka naya Expo Go SDK 58 ka hai. Project 57 par hai, to "Project is incompatible with this version of Expo Go" aata hai. Do ilaaj (section 13).
 
 ---
 
-## 12. Chalane ka tareeka / How to run it
+## 13. Chalane ka tareeka aur dikkatein
 
-### Hinglish mein
+**Zarurat:** Node.js (v18+), npm, phone par **Expo Go** (ya development build). MongoDB zaroori nahi (demo mode).
 
-**Zarurat:** Node.js, npm. Phone par testing ke liye **Expo Go** app. (MongoDB zaroori **nahi**, demo mode chalega.)
-
-**Backend:**
+### Backend
 ```bash
 cd animal-rescue-backend
 npm install
-copy .env.example .env        # Windows (Mac/Linux: cp .env.example .env)
-npm start                     # ya: npm run dev  (file badalte hi apne aap restart)
+cp .env.example .env     # phir values bharo
+npm start                # ya: npm run dev   (nodemon se auto-restart)
+# check: http://localhost:5000/api/v1/health
+npm run seed             # sirf MongoDB mode mein
+npm test                 # 10 test files
 ```
-Check karo: browser mein `http://localhost:5000/api/v1/health` kholo. `{"status":"ok", ...}` dikhna chahiye.
 
-`.env` ka matlab:
-- `PORT=5000` server ka port.
-- `MONGO_URI=...` MongoDB ka address. Jaise `.env.example` mein diya hai wahi chhod doge to jud nahi payega aur **demo mode** chalega, jo bilkul theek hai.
-- `JWT_SECRET=...` login ka gupt shabd. Apna khud ka likho.
-- `JWT_EXPIRES_IN=7d` token kitne din chalega.
-- (Optional) `GEMINI_API_KEY=...` asli AI chalane ke liye. `.env.example` mein yeh line nahi hai, khud jodni hogi.
-
-**Mobile:**
+### Mobile
 ```bash
 cd mobile
 npm install
-npx expo start
+npx expo start           # QR dikhega, usko Expo Go se scan karo
 ```
-Phir phone mein Expo Go se QR scan karo. **PC aur phone ek hi Wi-Fi par hon** aur firewall Node ko rokta na ho. Browser mein dekhna ho to `npm run web`.
+Phone aur PC **ek hi Wi-Fi** par hone chahiye. Mobile ke `.env` mein `EXPO_PUBLIC_API_URL` (aur chaho to `EXPO_PUBLIC_GOOGLE_MAPS_API_KEY`).
 
-**Tests:**
-```bash
-cd animal-rescue-backend
-npm test
-```
-Aakhir mein "ALL BACKEND COMPONENT TESTS PASSED WITH 100% SUCCESS" dikhna chahiye.
+### QR (Expo Go ke liye)
+QR sirf `exp://<PC ka Wi-Fi IP>:8081` ko encode karta hai. IP `ipconfig` ya `Get-NetIPAddress` se milta hai.
 
-**MongoDB ke saath (optional):** `.env` mein asli `MONGO_URI` daalo, phir `npm run seed` (4 rescuers + coordinator + citizen, password `rescuer123`) aur `npm start`.
-
-**Demo login:**
-
-| Role | Phone | Password |
+### Aam dikkatein aur ilaaj
+| Dikkat | Wajah | Ilaaj |
 |---|---|---|
-| Citizen (demo mode) | `9876543210` | `password123` |
-| Rescuer (demo mode) | `9845012345` | `password123` |
-| Citizen (MongoDB, `npm run seed` ke baad) | `9888888888` | `rescuer123` |
-| Rescuer (MongoDB, `npm run seed` ke baad) | `9876543210` | `rescuer123` |
-| Coordinator (sirf `npm run seed` ke baad) | `9999999999` | `rescuer123` |
+| **"Project is incompatible with this version of Expo Go"** | Expo Go SDK 58 ka, project SDK 57 ka | **A:** phone par SDK 57 wala Expo Go lagao (`expo.dev/go`, purana uninstall karo, Play Store ka auto-update band karo). **B:** project ko SDK 58 par upgrade karo (`npx expo install expo@^58 --fix`, pehle commit kar lo). |
+| App khulti hai par **"Cannot reach the server"** | backend band, ya `EXPO_PUBLIC_API_URL` mein purana IP | backend chalao, `.env` ka IP theek karo, firewall mein Node.js allow karo |
+| QR scan par app load hi nahi hoti | **Metro apna IP shuru hote waqt yaad kar leta hai**; Wi-Fi badalne par wo purana address phone ko batata hai | Expo band karke dobara `npx expo start` chalao |
+| Phone PC tak pahunchta hi nahi | **VPN** (jaise Proton) chalu, ya **campus/hostel Wi-Fi** device-to-device block karta hai | VPN band karo; phone ka **hotspot** use karo. Test: phone ke browser mein `http://<PC IP>:5000/api/v1/health` kholo |
+| Atlas: "IP isn't whitelisted" | Atlas ke Network Access mein aapka naya IP nahi | Atlas → Network Access → Add Current IP |
+| Rate limit ("Too many...") | ek hi IP se bahut requests | 15 minute ruko (testing mein dhyan rakho) |
+| Windows Firewall | Node.js ko allow nahi | Private **aur** Public networks par allow karo |
 
-**Ek poora demo dikhane ka tareeka (2 phone ya 1 phone + browser):**
-1. Backend chalao. 2. Ek jagah citizen se login karo (ya "I am a Citizen") aur report bhejo. 3. Doosri jagah (ya pehle Sign out karke) "I am a Rescuer" dabakar rescuer se login karo, alert dekho, Accept karo. 4. Citizen ki Case Tracking screen kholo. 5. Rescuer par "Advance" dabate jao aur citizen ki screen ko 6 second mein badalte dekho. 6. "Complete Rescue" dabao aur QR dikhao.
-
-### In English
-
-**You need:** Node.js, npm. For testing on a phone, the **Expo Go** app. (MongoDB is **not** required; demo mode works.)
-
-**Backend:**
-```bash
-cd animal-rescue-backend
-npm install
-copy .env.example .env        # Windows (Mac/Linux: cp .env.example .env)
-npm start                     # or: npm run dev  (restarts by itself when files change)
-```
-Check: open `http://localhost:5000/api/v1/health` in a browser. You should see `{"status":"ok", ...}`.
-
-What `.env` holds:
-- `PORT=5000` the server's port.
-- `MONGO_URI=...` the MongoDB address. If you leave it as in `.env.example`, it cannot connect and **demo mode** runs, which is perfectly fine.
-- `JWT_SECRET=...` the secret for login tokens. Write your own.
-- `JWT_EXPIRES_IN=7d` how many days a token lasts.
-- (Optional) `GEMINI_API_KEY=...` to run the real AI. This line is not in `.env.example`; you add it yourself.
-
-**Mobile:**
-```bash
-cd mobile
-npm install
-npx expo start
-```
-Then scan the QR with Expo Go on the phone. **The PC and phone must be on the same Wi-Fi** and the firewall must not block Node. To view in a browser, use `npm run web`.
-
-**Tests:**
-```bash
-cd animal-rescue-backend
-npm test
-```
-At the end you should see "ALL BACKEND COMPONENT TESTS PASSED WITH 100% SUCCESS".
-
-**With MongoDB (optional):** put a real `MONGO_URI` in `.env`, then run `npm run seed` (4 rescuers + a coordinator + a citizen, password `rescuer123`) and `npm start`.
-
-**Demo logins:**
-
-| Role | Phone | Password |
-|---|---|---|
-| Citizen (demo mode) | `9876543210` | `password123` |
-| Rescuer (demo mode) | `9845012345` | `password123` |
-| Citizen (MongoDB, after `npm run seed`) | `9888888888` | `rescuer123` |
-| Rescuer (MongoDB, after `npm run seed`) | `9876543210` | `rescuer123` |
-| Coordinator (only after `npm run seed`) | `9999999999` | `rescuer123` |
-
-**A way to show a full demo (2 phones, or 1 phone + a browser):**
-1. Start the backend. 2. In one place, log in as the citizen (or tap "I am a Citizen") and send a report. 3. In the other (or after signing out), tap "I am a Rescuer", log in as the rescuer, see the alert, tap Accept. 4. Open the citizen's Case Tracking screen. 5. Keep tapping "Advance" on the rescuer side and watch the citizen's screen change within 6 seconds. 6. Tap "Complete Rescue" and show the QR.
+**Ek aur baat:** Metro ko "CI mode" mein chalane par files edit karne par app apne aap reload nahi hoti.
 
 ---
 
-## 13. Mentor pooche to / If your mentor asks
+## 14. Testing
 
-### Hinglish mein
+`npm test` ([runAllTests.js](animal-rescue-backend/tests/runAllTests.js)) 10 test files ek-ek karke chalata hai. Mere chalane par **sab pass** hue.
+
+| Test file | Kya jaanchta hai |
+|---|---|
+| auth | 36 checks: register/login, recovery, roles, JWT |
+| rateLimiter | limiters sach mein rokte hain |
+| dispatchScoring | score aur ranking |
+| aiTriage | urgency aur fallback |
+| imageValidation | photo check, retry, galat jawab (isme 429/503 ke error **jaan-boojh kar** nakli bheje jaate hain) |
+| animalsAndQR | animal record, QR |
+| contacts | helpline |
+| devStoreAndRescuers | demo store, rescuer, coordinator, "sirf checked photo chalti hai" |
+| uploadPipeline | 9 checks: photo ke type/size, Android ki bina extension wali photo, unchecked photo refuse |
+| simulateEndToEnd | poori rescue ek hi baar mein |
+
+Tests **MongoDB Atlas se nahi judte**, alag temporary data file par chalte hain. Asli data safe rehta hai.
+
+---
+
+## 15. Mentor pooche to
 
 **Q1. Rescuer kaise chuna jata hai?**
-Chaar cheezon ka number: paas hona 40%, free hona 30%, us jaanwar ko sambhalna 20%, pichhla record 10%. Sabse zyada number wala chuna jata hai. AI ki urgency isme nahi judti. (Section 6.)
+Chaar cheezon ka score: doori 40%, availability 30%, jaanwar ka type 20%, pichhla record 10%. Sabse zyada wala chuna jata hai. AI ki urgency isme nahi judti. (Section 6.)
 
 **Q2. AI fail ho jaye to?**
-5 second ka intezaar, phir keyword wala simple niyam. Citizen ko hamesha safe salaah milti hai. AI dawai ya bimari ki baat nahi karta. (Section 7.)
+Urgency ke liye 5 second ka intezaar, phir keyword wala simple niyam. Photo check ke liye ek retry, aur check na chale to photo accept nahi hoti, par report ke liye "photo ke bina" raasta hai. (Section 7.)
 
-**Q3. Agar rescuer jawaab hi na de?**
-5 minute ka timer. Phir agla rescuer. Zyada se zyada 3 koshish. Uske baad coordinator ko haath se sambhalna hai. (Section 5, "Agar koi Accept hi na kare".)
+**Q3. Rescuer jawab na de to?**
+5 minute ka timer, saath mein database-wala checker jo restart ke baad bhi kaam karta hai. Agla rescuer, zyada se zyada 3 baar, phir coordinator. (Section 6.)
 
-**Q4. Password safe kaise hai?**
-Password kabhi seedha save nahi hota. `bcrypt` se hash banta hai. Login ke baad ek token milta hai jo 7 din chalta hai.
+**Q4. Fake ya internet ki photo kaise rokte ho?**
+Gemini vision chaar sawaal poochta hai (asli jaanwar? AI-banayi? stock/web? screen ki photo?). Sirf pass hone par photo store hoti hai, aur report sirf usi URL ko maanti hai. Honest limit: yeh AI ki raay hai, saboot nahi. (Section 7B.)
 
-**Q5. Bina database ke kaise chalta hai?**
-Demo mode: data memory mein rehta hai aur `dev-store.json` mein save hota hai. Server band-chalu karne par data wapas aata hai. (Section 10.)
+**Q5. Password safe kaise hai?**
+bcrypt hash. Login ke baad 7 din ka token. Reset token ka SHA-256 hash save hota hai, 15 minute chalta hai, ek baar use hota hai.
 
-**Q6. Aapka project abhi kitna poora hai?**
-Server ka lagbhag poora logic taiyar aur tested hai, mobile ki 15 screens jud chuki hain. Live map, asli push notification, photo upload, coordinator ki screen aur QR scanner abhi baaki hain. (Section 11.) Isse imaandari se batana achha lagta hai.
+**Q6. Bina database ke kaise chalta hai?**
+Demo mode: memory + `dev-store.json`. Par us mode mein auto matching nahi chalta. (Section 10.)
 
-**Q7. QR code kya karta hai?**
-Rescue ke baad har jaanwar ka ek permanent record banta hai. QR us record ki pehchaan hai. Collar par laga ho aur jaanwar dobara mile, to scan karke uski purani jaankari milti hai.
+**Q7. Live tracking kaise?**
+Rescuer ka phone ~5 second mein GPS bhejta hai, server case ke private room mein phailata hai, citizen ke map par marker chalta hai. Socket toote to 6 second ka polling. (Step 8.)
 
-### In English
+**Q8. Project kitna poora hai?**
+Server ka poora logic aur tests taiyar, 23 screens judi hui hain. Bache hue kaam: SMS, asli push (build chahiye), rescuer verification lagu karna, Hindi/Kannada, QR scanner, ETA. (Section 12.) Imaandari se batana achha lagta hai.
 
-**Q1. How is the rescuer chosen?**
-A score from four things: closeness 40%, being free 30%, handling that animal 20%, past record 10%. The highest score wins. The AI urgency is not part of it. (Section 6.)
+**Q9. QR kya karta hai?**
+Rescue ke baad jaanwar ka permanent record banta hai, QR uski pehchaan hai. Dobara mile to scan karke purani history milti hai.
 
-**Q2. What if the AI fails?**
-A 5-second wait, then a simple keyword rule. The citizen always gets safe advice. The AI never talks about medicine or illness. (Section 7.)
-
-**Q3. What if the rescuer never replies?**
-A 5-minute timer. Then the next rescuer. At most 3 attempts. After that a coordinator has to handle it by hand. (Section 5, "If nobody accepts".)
-
-**Q4. How are passwords kept safe?**
-A password is never saved as it is. `bcrypt` makes a hash. After login a token is issued, valid for 7 days.
-
-**Q5. How does it run without a database?**
-Demo mode: data lives in memory and is saved to `dev-store.json`. After the server is stopped and started again, the data comes back. (Section 10.)
-
-**Q6. How complete is your project right now?**
-Almost all the server logic is ready and tested, and all 15 mobile screens are connected. The live map, real push notifications, photo upload, a coordinator screen and a QR scanner are still to do. (Section 11.) Saying this honestly makes a good impression.
-
-**Q7. What does the QR code do?**
-After a rescue, every animal gets a permanent record. The QR is that record's identity. If it is on a collar and the animal is found again, scanning it brings up its earlier information.
+**Q10. Scale kaise karoge / sarkar ko kaise manaoge?** Sections 17 aur 18.
 
 ---
 
-## 14. Chhota shabdkosh / Small glossary
+## 16. App kyun, website kyun nahi?
 
-| Shabd / Word | Hinglish matlab | Plain meaning |
+**Chhota jawab:** emergency mein 4 cheezein chahiye jo phone ka app sabse achhe se deta hai: **rescuer ko jagane wala alert**, **GPS aur camera ek tap par**, **rescuer ka chalta hua live location**, aur **hamesha jeb mein hona**. Par sachchai yeh hai ki sahi jawab **"app ya website"** nahi, **"app + halka web"** hai.
+
+| Zaroorat | App (React Native) | Website | Is project mein |
+|---|---|---|---|
+| Rescuer ko alert jo phone jagaye | **Behtar**: high-priority push, alag "emergency-rescues" channel | Kamzor: browser band ho to bharosa nahi; iPhone par push tabhi jab site Home Screen par add ho | `notificationService.js`, `notifications.js` |
+| Live location bhejna | Behtar (GPS pe poora control) | Tab band ya screen lock par ruk jaata hai | `ActiveRescueScreen` (abhi foreground mein; background ke liye dev build chahiye) |
+| Camera + GPS | Theek | Browser mein bhi ho jata hai | `ReportEmergencyScreen` |
+| Install karne ki jhanjhat | **Nuksan**: bystander install nahi karega | **Fayda**: link kholo, bas | guest mode isiliye hai |
+| Offline emergency numbers | Aasaan | PWA/service worker chahiye | `EmergencyContactsScreen` |
+| Naye users tak pahunch | Play Store | Google search, WhatsApp link | |
+| Coordinator ka bada dashboard, reports, export | Chhoti screen par thik nahi | **Behtar** | abhi mobile par (section 12) |
+
+**Sach mein kya karna chahiye (teen parten):**
+1. **Rescuer aur coordinator ke liye app** (alerts aur live tracking ke bina kaam nahi chalta).
+2. **Citizen ke liye "bina install" ka raasta:** ek halka **web report page** aur **WhatsApp se report** (PRD mein "Good to Have" tha). Yaad rakho ki bystander ko app install karne ka time nahi hota.
+3. **Coordinator / sarkar ke liye web dashboard:** bada screen, filters, CSV export, area-wise charts.
+
+Acchi baat: project mein `react-native-web` pehle se hai (`npx expo start --web`), to **wahi code browser mein bhi chal sakta hai**. Aur backend ek hi rehta hai, jo teeno ko sambhal leta hai.
+
+**Viva mein aise bolna:** "Humne app isliye chuna kyunki rescuer ko push alert aur live GPS chahiye, jo native app mein bharosemand hai. Citizen ke liye hum aage bina-install web aur WhatsApp channel bhi jodenge, aur coordinator ke liye web dashboard."
+
+---
+
+## 17. App ko scale kaise karein
+
+"Scale" ke teen matlab hain: **technical** (zyada users handle ho), **operational** (zyada rescuers aur coordinators), aur **geographic** (zyada sheher). **Asli rukavat aksar operational hoti hai**, technical nahi: agar report karne par rescuer hi na mile, to app ka koi matlab nahi.
+
+### A. Abhi ke code ki seemayein (honestly)
+| Jagah | Abhi kaise | Dikkat kab | Ilaaj |
+|---|---|---|---|
+| Ek hi server | ek Node process | traffic ya crash par sab band | 2+ instances, load balancer |
+| Duplicate roko (`withLock`) | server ki memory mein | 2 server hon to alag-alag lock | Atlas ka unique index **backup deta hai** (code mein hai); aage Redis lock |
+| Escalation | DB + atomic claim | yeh **pehle se achha** hai, 2 server mein bhi theek | queue (BullMQ) jab bada ho |
+| Rescuer dhoondna | **saare free rescuers memory mein laakar** JS mein score | hazaaron rescuers par dheema | MongoDB `2dsphere` index + `$near` (location ko GeoJSON Point banana padega) |
+| Socket.IO | ek server | 2 server par rooms alag | Redis adapter + sticky sessions |
+| Rate limit | memory, har IP se | **proxy ke peeche sab ek IP** | `trust proxy` + Redis store; shared Wi-Fi/mobile NAT ke liye user-wise limit |
+| Photo check | har upload = ek Gemini call | free quota khatam | paid plan, queue, cache |
+| Free hosting | (README mein bhi likha) Render free sone chala jata hai, ~30 second cold start | emergency mein 30 second **bardasht nahi** | always-on paid plan |
+| Atlas free (M0) | 512 MB | data badhne par | M10+ |
+| Polling | rescuer home har 8 s | users badhne par load | socket primary |
+| Citizen/coordinator push | console | users ko khabar nahi | FCM, SMS, WhatsApp |
+
+### B. Technical roadmap (teen padaav)
+
+| Padaav | Kitna bada (example) | Kya karna hai |
 |---|---|---|
-| **Server / Backend** | Woh computer jo saara kaam sambhalta hai | The computer behind the scenes that does the work |
-| **Mobile app / Frontend** | Jo phone par dikhta hai | What you see on the phone |
-| **API** | Phone aur server ke beech baat karne ka tareeka | The way the phone and server talk |
-| **Endpoint / Route** | Server ka ek khaas address (jaise `/reports`) | One specific address of the server (like `/reports`) |
-| **Database** | Data ka godown | A store where data is kept |
-| **MongoDB** | Ek tarah ka database | One kind of database |
-| **Demo mode** | Bina database ke, memory + ek file se chalna | Running without a database, using memory + a file |
-| **Token / JWT** | Login ke baad mila entry pass | An entry pass given after login |
-| **Hash (bcrypt)** | Password ko aisa ulta-pulta karna ki wapas na nikle | Scrambling a password so it cannot be unscrambled |
-| **Middleware** | Raste mein khada guard jo sawaal ko jaanchta hai | A guard standing on the way that checks the request |
-| **Controller** | Woh function jo asli kaam karta hai | The function that does the real work |
-| **Service** | Bade, dimaag wale kaam ka alag dabba | A separate box for big, brainy jobs |
-| **Model** | Data ka dhancha (kaun se khaane hote hain) | The shape of the data (which fields exist) |
-| **Case** | Ek ghayal jaanwar ki ek report | One report about one injured animal |
-| **Timeline** | Case mein kab kya hua uski list | The list of what happened when in a case |
-| **Dispatch** | Case ko sahi rescuer tak bhejna | Sending a case to the right rescuer |
-| **Escalation** | Jab pehla raasta na chale to agle ko dena | Passing it up when the first route fails |
-| **Triage** | Dekhna ki kaun sa case kitna zaroori hai | Judging how urgent each case is |
-| **Haversine** | Do GPS points ke beech doori nikalne ka formula | A formula for distance between two GPS points |
-| **Geocoding (reverse)** | GPS ank se padhne layak address nikalna | Turning GPS numbers into a readable address |
-| **Socket.IO** | Server aur phone ke beech lagatar khuli line | A line kept open between server and phone |
-| **Polling** | Har kuch second mein jaakar poochna "kuch naya?" | Asking "anything new?" every few seconds |
-| **AsyncStorage** | Phone ki apni chhoti diary | The phone's own small notebook |
-| **QR code** | Scan karne par jaankari kholne wala chitr | A picture that opens information when scanned |
-| **Expo / React Native** | Phone app banane ke auzaar | Tools for building phone apps |
-| **Guest** | Bina login wala user | A user without a login |
-| **.env** | Gupt settings ki file (git par nahi jaati) | A file of secret settings (not committed to git) |
+| **0. Pilot** | 1 zone, ~20-50 rescuers, kuch sau users | `trust proxy`; paid always-on hosting; Cloudinary aur FCM asli; Sentry + uptime monitor; Atlas backup; rescuer verification lagu |
+| **1. Pura Bengaluru** | ~lakh tak users | Atlas M10+; 2+ server instances; Redis (socket adapter, rate limit, lock); `2dsphere` dispatch; GitHub Actions mein tests; staging; EAS builds; WhatsApp/SMS gateway |
+| **2. Kai sheher** | multi-city | city/zone setting (har sheher ke apne rescuers aur coordinators); region-wise data; CDN; analytics pipeline; Hindi/Kannada/aur bhashayein; admin web panel |
+
+(Yeh sirf andaza hai, asli numbers load test se milte hain: kam se kam ek baar **k6/Artillery** se test karo ki ek saath 500 reports par kya hota hai.)
+
+### C. Operational scale (zyada zaroori)
+- **Rescuer supply:** har zone mein kam se kam 3-5 active rescuers. Pehle **ghanatva (density)** banao, phir phailo.
+- **Verification:** NGO ya vet clinic ka letter / ID. (Abhi default sab approved hai, section 12.)
+- **Coordinator shifts:** 24x7 chahiye. Escalated cases ke liye roster.
+- **Quality:** har rescue ke baad reporter se ek-line rating, rescuer ka `responseRate` sach mein update ho.
+- **Fake / spam reports:** photo check, rate limit, duplicate rokna, aur ek "strike" system.
+- **Kharcha:** Gemini, Google Maps, Cloudinary, hosting, SMS ke paise lagenge. FCM mein push free hai. **Har cheez ka latest pricing check karo**, yahan numbers nahi likhe.
+
+### D. Product scale
+- Hindi aur Kannada (bahut zaroori Bengaluru ke liye).
+- WhatsApp report, aur **1962 helpline ke saath integration** (phone call karne walon ke liye bhi).
+- Vet clinics aur ambulance partners ka network.
+- **NGO analytics dashboard** (PRD mein good-to-have): area-wise cases, response time.
+- Photo similarity se duplicate detection (PRD mein good-to-have).
+
+### E. Data ka fayda (abhi se ready)
+Aapke paas pehle se **timeline timestamps** aur `Escalation.responseTimeSeconds` hain. Inse median response time, accept rate, "kis area mein sabse zyada cases" nikal sakte hain. Yahi data **sarkar ko dikhane** ke kaam aayega (section 18).
+
+---
+
+## 18. Sarkar aur citizens tak kaise pahunchein
+
+**Pehla niyam:** sarkar ko "app" nahi, **natija** chahiye: kam response time, jawabdehi (accountability), aur data. Isliye **pehle chhota pilot, phir data, phir sarkar.**
+
+### A. Kaun kaun hai (stakeholders)
+| Kaun | Unhe kya chahiye | Aapka pitch | Pehla kadam |
+|---|---|---|---|
+| **NGOs** (CUPA, CARE, Karuna, PFA jo aapke contacts mein hain) | tez, sorted alerts; sahi jaanwar ke case | "Aapko wahi case milega jo aap sambhal sakte ho" | 2-3 NGO se pilot (PRD ka hi plan) |
+| **Veterinary colleges aur clinics** (aapke contacts mein Veterinary College Hebbal ka pata hai) | case ki jaankari pehle se, interns ke liye kaam | structured case + photo | college ke saath tie-up |
+| **Karnataka Animal Husbandry & Veterinary Services** (1962 helpline aapke contacts mein hai) | helpline par aane wale calls ko jaldi nipatana | 1962 ke saath integration, dashboard | pilot data ke saath meeting |
+| **BBMP** (ab **Greater Bengaluru Authority** ke tahat; naam aur dhancha check kar lena) | stray animals ki shikayat sambhalna, ABC programme | ward-wise dashboard | ek ward mein free pilot |
+| **Animal Welfare Board of India (AWBI)** | PCA Act 1960 ka palan, registered NGOs | safe, record-wala rescue process | NGOs ke zariye jaan-pehchaan |
+| **Police, traffic police, fire services** | sadak haadse, phase hue jaanwar | seedha coordinator se jodna | baad ke padaav mein |
+| **RWAs, apartments, colleges (NSS/NCC/eco clubs)** | samaaj ka kaam, volunteer ghante | citizen aur volunteer base | ek-do apartment se shuru |
+| **Companies (CSR)** | impact ki report | Companies Act ke **Schedule VII** mein animal welfare shamil hai (details verify karo) | impact report ke baad |
+
+### B. 90 din ka sarkar-tak playbook
+1. **Hafta 1-4: NGO pilot.** 2-3 NGO, ek ya do zone (jaise Indiranagar/Koramangala). Asli rescuers ko login karwao.
+2. **Hafta 4-8: data jama karo.** In numbers ko naapo: report se alert tak ka time, alert se accept tak, accept se pahunchne tak, kitne % rescue complete hue, kitne escalate hue, fake report kitni.
+3. **Hafta 8-10: ek page ki impact report + 2 minute ka demo video + dashboard screenshots.**
+4. **Hafta 10-12: meetings.** College mentor ka letter, incubator, aur department ko **free pilot ka proposal** ("1 zone, 90 din, koi kharcha nahi, data aapka").
+5. Baad mein: MoU, aur bade level par **GeM** (Government e-Marketplace) jaise raaste.
+
+### C. Sarkar ke saamne jaane se pehle yeh taiyar rakho (checklist)
+- [ ] **Privacy:** app **phone number, live location aur photo** leta hai. **DPDP Act 2023** ke hisaab se consent, "kyun le rahe ho", kitne din rakhoge, aur hataane ka tareeka likhna padega. **Privacy policy aur Terms** banao.
+- [ ] **Rescuer verification asal mein lagu karo** (section 12, point 4). Bina iske koi bhi "rescuer" ban sakta hai.
+- [ ] **Coordinator web dashboard** CSV export ke saath.
+- [ ] **Hindi aur Kannada.**
+- [ ] **Asli SMS** (password reset) aur **asli push** (citizen ke liye bhi).
+- [ ] **Uptime:** paid hosting, monitoring, backup.
+- [ ] **Audit trail:** timeline mein "kisne kab kya badla" pehle se hai. Yeh sarkar ko bhaata hai.
+- [ ] **Safety ke niyam:** AI dawai ya bimari nahi batata (pehle se hai). Citizen ko khatre mein jaanwar ko haath lagane ko nahi kehna.
+
+### D. Funding aur support (verify karke dekho)
+**Startup India** recognition, Karnataka ka startup support (jaise **Elevate**, eligibility check karo), college incubators, aur **CSR** funding. Ye sab "sambhavnayein" hain, apply karne se pehle latest niyam padho.
+
+### E. Citizens tak pahunchne ki jagahein
+Apartments aur RWA ke WhatsApp groups, colleges aur hostels, kutta/billi khilane wale (feeders) ke samuday, pet owners, delivery aur cab chalane wale (jo sadak par sabse zyada dekhte hain), Bengaluru ke local social media aur news. Detail section 19 mein.
+
+---
+
+## 19. App ko popular kaise banayein
+
+**Asli baat:** emergency app ki popularity **bharose** par tiki hoti hai. Ek baar "report kiya aur koi nahi aaya" ho gaya, to log kabhi wapas nahi aate. Isliye **pehle rescuers (supply), phir citizens (demand)**.
+
+### A. Chaar cheezein jo khud phailti hain
+1. **Rescue ki kahani.** Rescue ke baad reporter ko "Aapki wajah se Bruno bacha" aur uske ilaaj ki update dikhe (aapke paas `Animal.status`: in_treatment, sheltered, adopted, released pehle se hai). Share card banao.
+2. **QR collar.** Bachaye hue jaanwar ke collar par QR. Koi bhi scan kare to uski kahani aur app ka link dikhe. Yeh chalta-phirta ishtihaar hai.
+3. **Adoption.** Pyaare jaanwar ki photo logon ko app tak laati hai. (Adoption screen pehle se hai, listing banane ka raasta baaki hai.)
+4. **Rescuer ki profile.** Rescuer ko "Verified Rescuer" badge, jise woh apne social media par dikha sake.
+
+### B. Channels
+| Channel | Kaise | Maapo kaise |
+|---|---|---|
+| Apartments / RWA | 5 minute ka demo, "yeh number save karo" | kitne apartments se reports |
+| Colleges | NSS, eco club, volunteer hours ka certificate | campus ambassadors |
+| NGOs | unke volunteers ko onboard karo | active rescuers |
+| Local news aur social media | before/after rescue stories (permission ke saath) | installs |
+| Events | **World Animal Day (4 October)**, college fests | sign-ups |
+| Delivery aur cab walon ke samuday | "sadak par ghayal jaanwar dikhe to 1 tap" | reports |
+| Doctors aur vet clinics | clinic mein poster / QR | referrals |
+| Play Store | achhe screenshots, Hindi aur Kannada description, rescue ke baad rating maangna | rating, installs |
+
+### C. Rok-tok kam karo
+- **Guest report** pehle se hai. Ise hamesha rakhna.
+- Report **60 second se kam** mein (PRD ka target). Form chhota rakho.
+- **Hindi aur Kannada.** Yeh popularity ke liye sabse bada, sasta kadam hai.
+- **WhatsApp report** (jo app install nahi karna chahte).
+
+### D. Kya naapein (har hafte)
+Naye users, haftewaar reports, **report se rescuer ke accept tak ka median time**, kitne % cases complete hue, dobara report karne wale, 30-din wale users jo wapas aaye. **Sabse zaroori number: median accept time.** Agar yeh kam hai, to baaki sab apne aap theek hota hai.
+
+### E. Kya nahi karna
+- Raat ko bekaar notifications nahi.
+- Fake ya staged rescue ki photo se prachar nahi (aapka hi photo check iska virodh karta hai).
+- Zakhmi jaanwar ke saath "selfie" ko badhawa nahi. Log khatre mein na padein.
+
+---
+
+## 20. Gamification kaise karein
+
+**Pehle yeh yaad rakho:** yeh sacchi emergency ka app hai. Gamification ka lakshya **zyada achhi aur sahi madad** hai, **zyada reports nahi**. Galat design se fake reports aur khatarnak jaldbaazi badh sakti hai.
+
+### A. Guardrails (sabse pehle)
+1. **Points sirf tab, jab nateeja sahi saabit ho:** case `accepted` ya `completed` ho. Sirf report karne par nahi.
+2. **Fake / duplicate / cancelled** case par koi point nahi (aapka photo check aur dedupe isme madad karta hai).
+3. **Roz ki seema** (jaise ek din mein max 3 reports par point).
+4. **Streak ka dabaav nahi.** Emergency roz nahi aati. "Roz report karo" jaisa kuch nahi.
+5. **Paise ya bade inaam reports par nahi.** Wahi fake report ki jad hoti hai. Inaam sirf **pehchaan, certificate, aur chhote saajhedari wale fayde** ke roop mein.
+6. **Safety pehle:** koi badge "jaanwar ko haath lagao" ya "sabse tez pahuncho" jaisa nahi.
+
+### B. Citizen ke liye (udaharan)
+| Kaam (verified hone par) | Point (example) |
+|---|---|
+| Report jo rescue tak pahunchi | 20 |
+| Photo jo pehli baar AI check mein pass hui | +5 |
+| Ek jaanwar ko adopt karna | 50 |
+| Dost ko invite jisne pehli report ki | 15 |
+
+- **Levels** (example): Pawprint → Street Guardian → Neighbourhood Hero → City Protector.
+- **Badges:** First Report, 3 Rescues, Night Owl (raat ki verified report), Photo Pro, Adopter, Ambassador.
+- **Impact counter:** "Aapki wajah se 3 jaanwar bache." Yeh sabse prabhavi aur sabse sasta hai.
+- **Jaanwar ki yatra:** reporter ko notification jab jaanwar adopt ho ya wapas chhoda jaye.
+
+### C. Rescuer ke liye (sach mein kaam ki cheez)
+Aapke `Rescuer` model mein pehle se `responseRate`, `completedCasesCount`, `averageResponseTime` hain. Inhi par:
+
+| Tier | Kaise |
+|---|---|
+| Bronze → Silver → Gold → Platinum | completed rescues + accept rate + kam response time |
+| Badges | "5 minute ke andar", "Raat ki shift ka hero", "100 rescues" |
+| Faayde | profile par Verified badge, NGO certificate, **dispatch mein thoda upar** |
+
+**Sabse achhi baat:** dispatch ke score mein `responseRate` pehle se 10% hai. Yani **achha response dene wale ko zyada cases milte hain**. Yeh asli gamification hai jo seedhe service ko behtar karta hai.
+
+### D. Samuday (team) wala
+- **Area-wise board:** ward ya zone ke hisaab se "is mahine kitne jaanwar bache".
+- **College vs college** aur **apartment vs apartment** challenge (team mein khelne se log zyada jude rehte hain, aur akele mein shame ka darr nahi).
+- **Mahine ka challenge:** jaise "Baarish mein sadak par nazar rakho" ya "Sardi ke kambal".
+
+### E. Inaam (example)
+Digital certificate (CSR partner ke naam se), volunteer-hours certificate (students ke liye), vet clinic mein adopter ko free pehla check-up, pet shop ka discount, aur **public shukriya** (mahine ke rescuer ka naam, permission ke saath).
+
+### F. Code mein kaise jodein (design, abhi nahi bana)
+```
+User:        points, level, badges[]
+PointEvent:  userId, type, points, caseId, createdAt      (audit ke liye, kabhi delete nahi)
+Hook:        caseController.updateCaseStatus  → jab status === 'completed'
+             dispatchController.acceptCase    → rescuer ka accept
+Endpoints:   GET /users/me/stats     (points, level, badges, impact counter)
+             GET /leaderboard?scope=ward|college
+Mobile:      Profile par "My Impact", badge milne par toast, "Share your rescue" card
+```
+Dhyan rakho: points dene wala code **sirf server par** ho, taaki phone se points na badh sakein.
+
+### G. Kaise jaanchein ki kaam kar raha hai
+Sirf "kitne log khele" nahi. Yeh dekho: **kya sahi (verified) reports badhin? Kya fake-report ki dar badh gayi? Kya accept time kam hua?** Agar fake badhe, to gamification ruk jaye.
+
+### H. Kis kram mein banayein
+1. **Pehle** impact counter aur kuch badges (sasta, jaldi).
+2. **Phir** rescuer tiers.
+3. **Aakhir mein** teams aur leaderboards (jab bhaari users hon).
+
+---
+
+## 21. Agle 90 din ka plan
+
+**Pehle 2 hafte: bhaarosa pakka karo (jo adhura hai woh bharo)**
+1. `app.set('trust proxy', 1)` aur paid always-on hosting par deploy.
+2. **Rescuer verification lagu karo** (default `pending`, dispatch mein sirf `approved`).
+3. Jaanwar ke naam ek jaise karo (`cattle`, `wildlife`).
+4. Asli push ke liye development build/APK + FCM credentials, aur **citizen ko bhi push**.
+5. SMS gateway (password reset).
+6. Expo SDK ka mismatch theek karo (Option A ya B, section 13).
+7. `mobile/.env` ka IP wala jhanjhat hatao (production URL ka istemaal).
+
+**Hafta 3-6: pilot ke liye taiyari**
+8. Hindi aur Kannada.
+9. ETA minutes, QR scanner, adoption listing banane ki screen.
+10. Coordinator ke liye web dashboard aur CSV export.
+11. Privacy policy, Terms, DPDP ke hisaab se consent.
+
+**Hafta 7-12: pilot aur data**
+12. 2-3 NGO ke saath pilot, numbers naapo (section 18B).
+13. Impact report, demo video, pehli sarkari meeting.
+14. Impact counter aur pehle badges (section 20H).
+
+---
+
+## 22. Chhota shabdkosh
+
+| Shabd | Matlab |
+|---|---|
+| **Server / Backend** | Woh computer jo saara kaam sambhalta hai |
+| **Mobile app / Frontend** | Jo phone par dikhta hai |
+| **API / Endpoint** | Phone aur server ke beech baat karne ka tareeka / uska ek khaas address (jaise `/reports`) |
+| **Node.js / Express** | JavaScript chalane wala engine / uske upar ki server library |
+| **Metro** | Expo ka dev server, app ka code phone tak laata hai (port 8081) |
+| **Expo / Expo Go** | App banane ke auzaar / phone par chalane wala app |
+| **SDK** | Expo ke toolkit ka version number (57, 58...) |
+| **Database / MongoDB / Atlas** | Data ka godown / uska ek type / uska cloud version |
+| **Mongoose** | JavaScript aur MongoDB ke beech ka translator |
+| **Demo mode** | Bina database ke, memory + ek file se chalna |
+| **Token / JWT** | Login ke baad mila entry pass |
+| **Hash (bcrypt)** | Password ko aisa ulta-pulta karna ki wapas na nikle |
+| **Middleware** | Raste mein khada guard jo request jaanchta hai |
+| **Controller / Service / Model** | Asli kaam / bade dimaag wale kaam ka dabba / data ka dhancha |
+| **Rate limiter** | Ek hi insaan ko bahut zyada requests se rokna |
+| **CORS / Helmet** | Kaun si site API bula sakti hai / security headers |
+| **Case** | Ek ghayal jaanwar ki ek report |
+| **Timeline** | Case mein kab kya hua uski list |
+| **Dispatch** | Case ko sahi rescuer tak bhejna |
+| **Escalation** | Pehla raasta na chale to agle ko dena |
+| **Atomic claim** | Ek hi record ko ek hi worker le sake (do log ek saath nahi) |
+| **Triage** | Dekhna ki kaun sa case kitna zaroori hai |
+| **Gemini** | Google ka AI (urgency aur photo check dono mein) |
+| **Vision check** | AI ka photo dekhkar jaanchna |
+| **Haversine** | Do GPS points ke beech doori ka formula |
+| **Socket.IO** | Server aur phone ke beech lagatar khuli line |
+| **Polling** | Har kuch second mein jaakar poochna "kuch naya?" |
+| **FCM** | Firebase ki push notification service |
+| **Cloudinary** | Photos ko cloud mein rakhne ki service |
+| **AsyncStorage** | Phone ki apni chhoti diary |
+| **QR code** | Scan karne par jaankari kholne wala chitr |
+| **Guest** | Bina login wala user |
+| **`.env`** | Gupt settings ki file (git par nahi jaati) |
+| **DPDP Act 2023** | Bharat ka personal data protection kanoon |
+| **Gamification** | Game ke tareeke (points, badges) asli kaam mein jodna |

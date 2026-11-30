@@ -23,7 +23,7 @@
  *                                              The caller must NOT accept the photo in that case.
  */
 
-const GEMINI_MODEL = process.env.GEMINI_MODEL || 'gemini-3.1-flash-lite';
+const GEMINI_MODEL = process.env.GEMINI_MODEL || 'gemini-2.0-flash-lite';
 const GEMINI_API_URL = `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent`;
 // Gemini usually answers a photo in 2-4 s, but now and then a request is very slow or never finishes (seen:
 // 14 s and 15 s+). A short limit per attempt plus one retry beats a single long wait: a stuck request is dropped
@@ -71,6 +71,11 @@ async function validateAnimalPhoto({ buffer, mimeType }) {
 
   const apiKey = process.env.GEMINI_API_KEY;
   if (!apiKey) {
+    // In development when opted in, skip the check and allow the photo through
+    if (process.env.NODE_ENV !== 'production' && process.env.ALLOW_UNCHECKED_UPLOAD === 'true') {
+      console.warn('[IMAGE VALIDATION] GEMINI_API_KEY not set — skipping photo check in dev mode.');
+      return { status: 'valid', reason: 'Dev mode: photo check skipped.' };
+    }
     return unavailable('GEMINI_API_KEY is not set, so photos cannot be checked.');
   }
 

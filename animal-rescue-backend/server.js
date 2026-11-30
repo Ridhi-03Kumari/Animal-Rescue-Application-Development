@@ -14,7 +14,7 @@ const server = http.createServer(app);
 initSocket(server);
 
 // Start HTTP & Socket server immediately
-server.listen(PORT, () => {
+server.listen(PORT, '0.0.0.0', () => {
   console.log(`\n🚀 Server running on http://localhost:${PORT}`);
   console.log(`📡 Socket.IO live tracking initialized`);
   console.log(`🩺 Health check: http://localhost:${PORT}/api/v1/health\n`);
