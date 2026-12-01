@@ -8,6 +8,7 @@ import {
   ActivityIndicator,
   Alert,
   RefreshControl,
+  Platform,
 } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
 import api from '../../services/api';
@@ -69,9 +70,41 @@ export default function RescuerSelectionScreen({ route, navigation }) {
   }, [loadingMore, pagination, page, fetchPage]);
 
   const handleSelect = useCallback(
-    (rescuer) => {
+    async (rescuer) => {
       const name =
         rescuer.organizationName || rescuer.user?.name || 'this rescuer';
+      const executeAssign = async () => {
+        if (assigning) return;
+        setAssigning(true);
+        try {
+          await api.manualAssignRescuer(caseId, rescuer._id);
+          if (Platform.OS === 'web') {
+            if (typeof window !== 'undefined') window.alert(`${name} has been notified.`);
+            navigation.goBack();
+          } else {
+            Alert.alert('Assigned', `${name} has been notified.`, [
+              { text: 'OK', onPress: () => navigation.goBack() },
+            ]);
+          }
+        } catch (err) {
+          if (Platform.OS === 'web') {
+            if (typeof window !== 'undefined') window.alert(`Assignment Failed: ${err.message}`);
+          } else {
+            Alert.alert('Assignment Failed', err.message);
+          }
+        } finally {
+          setAssigning(false);
+        }
+      };
+
+      if (Platform.OS === 'web') {
+        const ok = typeof window !== 'undefined' && window.confirm(
+          `Assign ${name} to this case?\n\nThis will notify them immediately.`
+        );
+        if (ok) await executeAssign();
+        return;
+      }
+
       Alert.alert(
         'Confirm Assignment',
         `Assign ${name} to this case?\n\nThis will notify them immediately.`,
@@ -80,20 +113,7 @@ export default function RescuerSelectionScreen({ route, navigation }) {
           {
             text: 'Assign',
             style: 'default',
-            onPress: async () => {
-              if (assigning) return;
-              setAssigning(true);
-              try {
-                await api.manualAssignRescuer(caseId, rescuer._id);
-                Alert.alert('Assigned', `${name} has been notified.`, [
-                  { text: 'OK', onPress: () => navigation.goBack() },
-                ]);
-              } catch (err) {
-                Alert.alert('Assignment Failed', err.message);
-              } finally {
-                setAssigning(false);
-              }
-            },
+            onPress: executeAssign,
           },
         ]
       );
@@ -126,9 +146,12 @@ export default function RescuerSelectionScreen({ route, navigation }) {
                 <Tag label="Unavailable" color={colors.red} />
               )}
               {item.verificationStatus === 'approved' && <Tag label="Verified" color={colors.forest} />}
-              {item.animalTypes && item.animalTypes.length > 0 && (
-                <Tag label={item.animalTypes.slice(0, 2).join(', ')} color={colors.muted} />
-              )}
+              {(() => {
+                const animals = item.animalsHandled?.length ? item.animalsHandled : item.animalTypes;
+                return animals && animals.length > 0 ? (
+                  <Tag label={animals.slice(0, 2).join(', ')} color={colors.muted} />
+                ) : null;
+              })()}
             </View>
           </View>
           <Text style={styles.assignBtn}>Assign →</Text>
@@ -187,7 +210,7 @@ export default function RescuerSelectionScreen({ route, navigation }) {
                 <>
                   <Text style={styles.emptyTitle}>Could not load rescuers</Text>
                   <Text style={styles.emptyText}>{error}</Text>
-                  <AppButton label="Retry" size="sm" variant="primary" onPress={onRefresh} style={{ marginTop: 16 }} />
+                  <AppButton title="Retry" size="sm" variant="primary" onPress={onRefresh} style={{ marginTop: 16 }} />
                 </>
               ) : (
                 <>

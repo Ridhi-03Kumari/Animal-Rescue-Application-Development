@@ -9,6 +9,7 @@ import {
 } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
 import api from '../../services/api';
+import socketService from '../../services/socket';
 import { showRescuerActionError } from '../../services/rescuerErrors';
 import { notify } from '../../services/notify';
 import { useSession } from '../../context/SessionContext';
@@ -53,12 +54,45 @@ export default function RescuerHomeScreen({ navigation }) {
     }
   }, []);
 
-  // Load when the screen opens or comes back into view, then keep it fresh while it stays open
+  // Load when the screen opens or comes back into view, and listen to real-time Socket.IO alerts.
+  // Polling only runs as a fallback when Socket.IO is disconnected.
   useFocusEffect(
     useCallback(() => {
       fetchCases();
-      const timer = setInterval(fetchCases, 8000);
-      return () => clearInterval(timer);
+
+      let pollTimer = null;
+      let unsubSocket = null;
+
+      const startPoll = () => {
+        if (!pollTimer) {
+          pollTimer = setInterval(fetchCases, 8000);
+        }
+      };
+
+      const stopPoll = () => {
+        if (pollTimer) {
+          clearInterval(pollTimer);
+          pollTimer = null;
+        }
+      };
+
+      socketService
+        .subscribeRescuerEvents(() => fetchCases())
+        .then((cleanup) => {
+          unsubSocket = cleanup;
+        })
+        .catch(() => startPoll());
+
+      const unsubConn = socketService.onConnectionChange((connected) => {
+        if (connected) stopPoll();
+        else startPoll();
+      });
+
+      return () => {
+        stopPoll();
+        unsubConn();
+        if (unsubSocket) unsubSocket();
+      };
     }, [fetchCases])
   );
 

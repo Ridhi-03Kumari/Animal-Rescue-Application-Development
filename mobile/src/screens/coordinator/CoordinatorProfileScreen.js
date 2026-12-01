@@ -47,7 +47,7 @@ export default function CoordinatorProfileScreen({ navigation }) {
         <View style={styles.divider} />
 
         <AppButton
-          label="Sign Out"
+          title="Sign Out"
           size="lg"
           variant="danger"
           onPress={signOut}

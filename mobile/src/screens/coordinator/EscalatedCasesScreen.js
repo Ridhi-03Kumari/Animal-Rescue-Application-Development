@@ -66,36 +66,40 @@ export default function EscalatedCasesScreen({ navigation }) {
   }, [loadingMore, pagination, page, fetchPage]);
 
   const urgencyColor = (u) => {
-    if (u === 'critical') return colors.red;
-    if (u === 'high') return colors.orange;
+    const val = String(u || '').toUpperCase();
+    if (val === 'HIGH' || val === 'CRITICAL') return colors.red;
+    if (val === 'MEDIUM') return colors.orange;
     return colors.forest;
   };
 
-  const renderCase = ({ item }) => (
-    <TouchableOpacity
-      style={styles.card}
-      onPress={() => navigation.navigate('CoordinatorCaseDetail', { caseId: item._id })}
-      activeOpacity={0.75}
-    >
-      <View style={styles.cardRow}>
-        <View style={[styles.urgencyBar, { backgroundColor: urgencyColor(item.urgencyLevel) }]} />
-        <View style={styles.cardBody}>
-          <Text style={styles.cardTitle}>{item.animalType || 'Animal'} Emergency</Text>
-          <Text style={styles.cardSub} numberOfLines={1}>
-            {item.location?.address || 'Location pending'}
-          </Text>
-          <View style={styles.badgeRow}>
-            <Badge label={item.status} color={colors.forest} />
-            {item.urgencyLevel && <Badge label={item.urgencyLevel} color={urgencyColor(item.urgencyLevel)} />}
-            {item.escalationHistory && item.escalationHistory.length > 0 && (
-              <Badge label={`${item.escalationHistory.length} escalation(s)`} color={colors.orange} />
-            )}
+  const renderCase = ({ item }) => {
+    const urgencyVal = item.urgency || item.urgencyLevel;
+    return (
+      <TouchableOpacity
+        style={styles.card}
+        onPress={() => navigation.navigate('CoordinatorCaseDetail', { caseId: item._id })}
+        activeOpacity={0.75}
+      >
+        <View style={styles.cardRow}>
+          <View style={[styles.urgencyBar, { backgroundColor: urgencyColor(urgencyVal) }]} />
+          <View style={styles.cardBody}>
+            <Text style={styles.cardTitle}>{item.animalType || 'Animal'} Emergency</Text>
+            <Text style={styles.cardSub} numberOfLines={1}>
+              {item.location?.address || 'Location pending'}
+            </Text>
+            <View style={styles.badgeRow}>
+              <Badge label={item.status} color={colors.forest} />
+              {urgencyVal ? <Badge label={urgencyVal} color={urgencyColor(urgencyVal)} /> : null}
+              {item.escalationHistory && item.escalationHistory.length > 0 && (
+                <Badge label={`${item.escalationHistory.length} escalation(s)`} color={colors.orange} />
+              )}
+            </View>
           </View>
+          <Text style={styles.chevron}>›</Text>
         </View>
-        <Text style={styles.chevron}>›</Text>
-      </View>
-    </TouchableOpacity>
-  );
+      </TouchableOpacity>
+    );
+  };
 
   const renderFooter = () => {
     if (!loadingMore) return null;
@@ -136,7 +140,7 @@ export default function EscalatedCasesScreen({ navigation }) {
                 <>
                   <Text style={styles.emptyTitle}>Error loading cases</Text>
                   <Text style={styles.emptyText}>{error}</Text>
-                  <AppButton label="Retry" size="sm" variant="primary" onPress={onRefresh} style={{ marginTop: 16 }} />
+                  <AppButton title="Retry" size="sm" variant="primary" onPress={onRefresh} style={{ marginTop: 16 }} />
                 </>
               ) : (
                 <>

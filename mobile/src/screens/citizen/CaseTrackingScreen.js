@@ -74,6 +74,7 @@ export default function CaseTrackingScreen({ route, navigation }) {
   const [rescuerLocation, setRescuerLocation] = useState(null);
   const [isLiveConnected, setIsLiveConnected] = useState(false);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState('');
   const [refreshing, setRefreshing] = useState(false);
   const pollingTimerRef = useRef(null);
 
@@ -84,9 +85,13 @@ export default function CaseTrackingScreen({ route, navigation }) {
         const allRes = await api.getAllCases();
         if (allRes.cases && allRes.cases.length > 0) {
           setCaseData(allRes.cases[0]);
+          setLoadError('');
+        } else {
+          setLoadError('No active rescue reports found for your account.');
         }
       } catch (err) {
         console.log('Could not load latest case:', err.message);
+        setLoadError(err.message || 'Unable to load rescue tracking details.');
       } finally {
         if (!quiet) setLoading(false);
         setRefreshing(false);
@@ -98,21 +103,26 @@ export default function CaseTrackingScreen({ route, navigation }) {
       if (!quiet) setLoading(true);
       const res = await api.getCaseById(caseId);
       setCaseData(res.case);
+      setLoadError('');
       if (res.case?.assignedRescuer?.location?.latitude && res.case?.assignedRescuer?.location?.longitude) {
         setRescuerLocation((prev) => prev || res.case.assignedRescuer.location);
       }
     } catch (err) {
       console.log('Could not load case:', err.message);
+      if (!quiet) setLoadError(err.message || 'Unable to load case details.');
     } finally {
       if (!quiet) setLoading(false);
       setRefreshing(false);
     }
   };
 
+  const activeId = caseId || caseData?._id;
+
   useEffect(() => {
     fetchCaseDetails(false);
+  }, [caseId]);
 
-    const activeId = caseId || caseData?._id;
+  useEffect(() => {
     if (!activeId) return;
 
     let unsubscribeSocket = null;
@@ -133,6 +143,9 @@ export default function CaseTrackingScreen({ route, navigation }) {
     // Realtime Case Update Handler
     const handleCaseUpdate = (data) => {
       if (data && String(data.caseId) === String(activeId)) {
+        if (data.case?.assignedRescuer?.location?.latitude && data.case?.assignedRescuer?.location?.longitude) {
+          setRescuerLocation((prev) => prev || data.case.assignedRescuer.location);
+        }
         setCaseData((prev) => {
           if (!prev) return data.case || null;
           const newStatus = data.status || prev.status;
@@ -189,7 +202,7 @@ export default function CaseTrackingScreen({ route, navigation }) {
       unsubConnection();
       if (unsubscribeSocket) unsubscribeSocket();
     };
-  }, [caseId]);
+  }, [activeId]);
 
   const onRefresh = () => {
     setRefreshing(true);
@@ -201,6 +214,19 @@ export default function CaseTrackingScreen({ route, navigation }) {
       <ScreenBackground variant="citizen" style={styles.center}>
         <ActivityIndicator size="large" color={colors.forest} />
         <Text maxFontSizeMultiplier={1.3} style={styles.loadingText}>Fetching live rescue status...</Text>
+      </ScreenBackground>
+    );
+  }
+
+  if (!caseData) {
+    return (
+      <ScreenBackground variant="citizen" style={styles.center}>
+        <Text maxFontSizeMultiplier={1.3} style={styles.sectionTitle}>Case Unavailable</Text>
+        <Text maxFontSizeMultiplier={1.3} style={[styles.loadingText, { textAlign: 'center', marginBottom: 20 }]}>
+          {loadError || 'Could not load rescue tracking details.'}
+        </Text>
+        <AppButton title="Try Again" size="md" onPress={() => fetchCaseDetails(false)} style={{ marginBottom: 12 }} />
+        <AppButton title="Back to Home" size="md" variant="light" onPress={() => navigation.navigate('CitizenHome')} />
       </ScreenBackground>
     );
   }

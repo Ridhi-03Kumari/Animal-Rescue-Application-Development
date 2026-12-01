@@ -17,7 +17,8 @@ import { colors } from '../../theme';
 import { rs } from '../../responsive';
 
 const PAGE_LIMIT = 20;
-const ACTIVE_STATUSES = 'assigned,accepted,on_the_way,reached_location,animal_picked_up';
+const ACTIVE_STATUSES =
+  'assigned,accepted,on_the_way,reached_location,animal_picked_up,at_shelter,treatment_started';
 
 export default function ActiveCasesScreen({ navigation }) {
   const [cases, setCases] = useState([]);
@@ -127,7 +128,7 @@ export default function ActiveCasesScreen({ navigation }) {
                 <>
                   <Text style={styles.emptyTitle}>Error</Text>
                   <Text style={styles.emptyText}>{error}</Text>
-                  <AppButton label="Retry" size="sm" variant="primary" onPress={onRefresh} style={{ marginTop: 16 }} />
+                  <AppButton title="Retry" size="sm" variant="primary" onPress={onRefresh} style={{ marginTop: 16 }} />
                 </>
               ) : (
                 <>

@@ -9,9 +9,10 @@ import {
   Image,
 } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
+import * as Location from 'expo-location';
 import api from '../../services/api';
 import socketService from '../../services/socket';
-import { getCurrentCoordinates } from '../../services/location';
+import { ensureLocationPermission, getCurrentCoordinates } from '../../services/location';
 import { notify } from '../../services/notify';
 import { showRescuerActionError } from '../../services/rescuerErrors';
 import AppButton from '../../components/AppButton';
@@ -40,6 +41,7 @@ export default function ActiveRescueScreen({ route, navigation }) {
   const [medicalNotes, setMedicalNotes] = useState('');
   const [treatment, setTreatment] = useState('');
   const [rescuerCoords, setRescuerCoords] = useState(null);
+  const [isLiveConnected, setIsLiveConnected] = useState(false);
 
   // `quiet` = a background refresh: no spinner, and notes the rescuer is typing are not overwritten
   const loadCase = useCallback(
@@ -108,6 +110,7 @@ export default function ActiveRescueScreen({ route, navigation }) {
         });
 
       const unsubConn = socketService.onConnectionChange((connected) => {
+        setIsLiveConnected(connected);
         if (connected) {
           stopFallbackPolling();
         } else {
@@ -123,7 +126,7 @@ export default function ActiveRescueScreen({ route, navigation }) {
     }, [caseId, loadCase])
   );
 
-  // Rescuer live GPS streaming while active rescue is in progress (~5 second throttled interval)
+  // Rescuer live GPS streaming while active rescue is in progress (~5 second throttled watch)
   useEffect(() => {
     const isTrackingActive =
       caseData?.status &&
@@ -137,29 +140,74 @@ export default function ActiveRescueScreen({ route, navigation }) {
       return;
     }
 
-    const streamLocation = async () => {
-      try {
-        const coords = await getCurrentCoordinates();
-        if (coords && coords.latitude && coords.longitude) {
-          setRescuerCoords(coords);
-          socketService.sendLocationUpdate({
-            caseId,
-            latitude: coords.latitude,
-            longitude: coords.longitude,
-          });
-        }
-      } catch (e) {
-        // GPS unavailable or permissions denied: fail silently without disrupting the rescuer UI
+    let cancelled = false;
+    let subscription = null;
+    let inFlight = false;
+
+    const pushCoords = (coords) => {
+      if (!coords || cancelled) return;
+      const lat = coords.latitude;
+      const lon = coords.longitude;
+      if (typeof lat !== 'number' || typeof lon !== 'number') return;
+
+      setRescuerCoords({ latitude: lat, longitude: lon });
+      const emitted = socketService.sendLocationUpdate({
+        caseId,
+        latitude: lat,
+        longitude: lon,
+        heading: coords.heading || 0,
+        speed: coords.speed || 0,
+      });
+      // Only fall back to REST if socket is offline
+      if (!emitted && !socketService.isSocketConnected()) {
+        api.updateLocation(lat, lon).catch(() => {});
       }
     };
 
-    // Immediate initial ping
-    streamLocation();
+    (async () => {
+      try {
+        const granted = await ensureLocationPermission();
+        if (!granted || cancelled) return;
 
-    // Periodic 5-second stream
-    locationTimerRef.current = setInterval(streamLocation, 5000);
+        // Initial fast fix
+        getCurrentCoordinates()
+          .then((coords) => pushCoords(coords))
+          .catch(() => {});
+
+        subscription = await Location.watchPositionAsync(
+          {
+            accuracy: Location.Accuracy.Balanced,
+            timeInterval: 5000,
+            distanceInterval: 5,
+          },
+          (pos) => {
+            if (pos && pos.coords) pushCoords(pos.coords);
+          }
+        );
+      } catch (e) {
+        // Fallback guarded polling if watchPositionAsync is unsupported on platform
+        if (!cancelled) {
+          locationTimerRef.current = setInterval(async () => {
+            if (inFlight || cancelled) return;
+            inFlight = true;
+            try {
+              const coords = await getCurrentCoordinates();
+              pushCoords(coords);
+            } catch (err) {
+              /* ignore transient GPS error */
+            } finally {
+              inFlight = false;
+            }
+          }, 5000);
+        }
+      }
+    })();
 
     return () => {
+      cancelled = true;
+      if (subscription && typeof subscription.remove === 'function') {
+        subscription.remove();
+      }
       if (locationTimerRef.current) {
         clearInterval(locationTimerRef.current);
         locationTimerRef.current = null;
@@ -275,6 +323,16 @@ export default function ActiveRescueScreen({ route, navigation }) {
           <Image source={{ uri: caseData.photoUrl }} style={styles.photo} resizeMode="cover" />
         ) : null}
 
+        {caseData.photoVerification?.requiresManualReview ? (
+          <View style={styles.infoCard}>
+            <Text maxFontSizeMultiplier={1.3} style={styles.sectionHeader}>⚠ Photo Review Notice</Text>
+            <Text maxFontSizeMultiplier={1.3} style={styles.subtext}>
+              {caseData.photoVerification.reason ||
+                'Automated photo verification flagged this upload for coordinator visual confirmation.'}
+            </Text>
+          </View>
+        ) : null}
+
         {/* Caller & Location Card */}
         <View style={styles.infoCard}>
           <Text maxFontSizeMultiplier={1.3} style={styles.sectionHeader}>Caller & Location</Text>
@@ -315,7 +373,7 @@ export default function ActiveRescueScreen({ route, navigation }) {
         <RescueMapView
           caseLocation={caseData.location}
           responderLocation={rescuerCoords}
-          isLiveConnected={true}
+          isLiveConnected={isLiveConnected}
           caseStatus={caseData.status}
           animalType={caseData.animalType || 'Animal'}
           isRescuer={true}

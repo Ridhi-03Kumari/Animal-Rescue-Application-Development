@@ -8,10 +8,11 @@ import {
   ActivityIndicator,
   RefreshControl,
   Alert,
+  Image,
 } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
 import api from '../../services/api';
-import { joinCase, leaveCase } from '../../services/socket';
+import socketService, { joinCase } from '../../services/socket';
 import ScreenBackground from '../../components/ScreenBackground';
 import ScreenHeader from '../../components/ScreenHeader';
 import AppButton from '../../components/AppButton';
@@ -23,6 +24,7 @@ export default function CoordinatorCaseDetailScreen({ route, navigation }) {
   const { caseId } = route.params;
   const [caseData, setCaseData] = useState(null);
   const [responderLocation, setResponderLocation] = useState(null);
+  const [isLiveConnected, setIsLiveConnected] = useState(false);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState('');
@@ -31,7 +33,11 @@ export default function CoordinatorCaseDetailScreen({ route, navigation }) {
   const fetchCase = useCallback(async () => {
     try {
       const res = await api.getCaseById(caseId);
-      setCaseData(res.case || res);
+      const loaded = res.case || res;
+      setCaseData(loaded);
+      if (loaded?.assignedRescuer?.location?.latitude != null && loaded?.assignedRescuer?.location?.longitude != null) {
+        setResponderLocation((prev) => prev || loaded.assignedRescuer.location);
+      }
       setError('');
     } catch (err) {
       setError(err.message);
@@ -48,12 +54,17 @@ export default function CoordinatorCaseDetailScreen({ route, navigation }) {
       joinCase(
         caseId,
         (data) => {
-          // Case update
-          if (data && data.case) setCaseData(data.case);
-          else if (data && data.status) fetchCase();
+          if (data && data.case) {
+            setCaseData(data.case);
+            if (data.case.assignedRescuer?.location?.latitude != null) {
+              setResponderLocation((prev) => prev || data.case.assignedRescuer.location);
+            }
+          } else if (data && data.status) {
+            fetchCase();
+          }
         },
         (locData) => {
-          if (locData && locData.latitude) {
+          if (locData && locData.latitude != null && locData.longitude != null) {
             setResponderLocation({ latitude: locData.latitude, longitude: locData.longitude });
           }
         }
@@ -61,7 +72,12 @@ export default function CoordinatorCaseDetailScreen({ route, navigation }) {
         socketCleanupRef.current = cleanup;
       });
 
+      const unsubConn = socketService.onConnectionChange((connected) => {
+        setIsLiveConnected(connected);
+      });
+
       return () => {
+        unsubConn();
         if (socketCleanupRef.current) {
           socketCleanupRef.current();
           socketCleanupRef.current = null;
@@ -80,8 +96,9 @@ export default function CoordinatorCaseDetailScreen({ route, navigation }) {
   }, [navigation, caseId, caseData]);
 
   const urgencyColor = (u) => {
-    if (u === 'critical') return colors.red;
-    if (u === 'high') return colors.orange;
+    const val = String(u || '').toUpperCase();
+    if (val === 'HIGH' || val === 'CRITICAL') return colors.red;
+    if (val === 'MEDIUM') return colors.orange;
     return colors.forest;
   };
 
@@ -90,13 +107,26 @@ export default function CoordinatorCaseDetailScreen({ route, navigation }) {
     return new Date(d).toLocaleString();
   };
 
-  const caseLocation = caseData?.location?.coordinates
-    ? { latitude: caseData.location.coordinates[1], longitude: caseData.location.coordinates[0] }
-    : null;
+  const caseLocation =
+    caseData?.location?.latitude != null && caseData?.location?.longitude != null
+      ? {
+          latitude: caseData.location.latitude,
+          longitude: caseData.location.longitude,
+          address: caseData.location.address,
+        }
+      : caseData?.location?.coordinates
+      ? {
+          latitude: caseData.location.coordinates[1],
+          longitude: caseData.location.coordinates[0],
+          address: caseData.location.address,
+        }
+      : null;
 
   const canAssign =
     caseData &&
-    ['reported', 'assigned'].includes(caseData.status);
+    !['completed', 'cancelled'].includes(caseData.status);
+
+  const urgencyLabel = caseData?.urgency || caseData?.urgencyLevel;
 
   if (loading) {
     return (
@@ -127,7 +157,7 @@ export default function CoordinatorCaseDetailScreen({ route, navigation }) {
         {!!error && (
           <View style={styles.errorBanner}>
             <Text style={styles.errorText}>{error}</Text>
-            <AppButton label="Retry" size="sm" variant="primary" onPress={onRefresh} style={{ marginTop: 10 }} />
+            <AppButton title="Retry" size="sm" variant="primary" onPress={onRefresh} style={{ marginTop: 10 }} />
           </View>
         )}
 
@@ -137,9 +167,9 @@ export default function CoordinatorCaseDetailScreen({ route, navigation }) {
             <View style={styles.card}>
               <View style={styles.badgeRow}>
                 <StatusBadge label={caseData.status} />
-                {caseData.urgencyLevel && (
-                  <View style={[styles.urgencyBadge, { backgroundColor: urgencyColor(caseData.urgencyLevel) }]}>
-                    <Text style={styles.urgencyBadgeText}>{caseData.urgencyLevel?.toUpperCase()}</Text>
+                {urgencyLabel && (
+                  <View style={[styles.urgencyBadge, { backgroundColor: urgencyColor(urgencyLabel) }]}>
+                    <Text style={styles.urgencyBadgeText}>{String(urgencyLabel).toUpperCase()}</Text>
                   </View>
                 )}
               </View>
@@ -161,12 +191,36 @@ export default function CoordinatorCaseDetailScreen({ route, navigation }) {
               )}
             </View>
 
+            {/* Photo & Server Verification Status */}
+            {!!caseData.photoUrl && (
+              <View style={styles.card}>
+                <Text style={styles.sectionTitle}>Reported Photo</Text>
+                <Image source={{ uri: caseData.photoUrl }} style={styles.casePhoto} resizeMode="cover" />
+                {caseData.photoVerification?.requiresManualReview ? (
+                  <View style={styles.reviewAlertBox}>
+                    <Text style={styles.reviewAlertTitle}>⚠ Manual Photo Review Needed</Text>
+                    <Text style={styles.reviewAlertBody}>
+                      {caseData.photoVerification.reason ||
+                        'Automated checks could not rule out synthetic or duplicate cues; please inspect visually.'}
+                    </Text>
+                  </View>
+                ) : caseData.photoVerification?.verifiedByServer ? (
+                  <Text style={styles.verifiedCaption}>
+                    ✓ Verified by server ({caseData.photoVerification.animalType || 'animal'})
+                  </Text>
+                ) : null}
+              </View>
+            )}
+
             {/* Map */}
             {caseLocation && (
               <View style={styles.mapContainer}>
                 <RescueMapView
                   caseLocation={caseLocation}
                   responderLocation={responderLocation}
+                  isLiveConnected={isLiveConnected}
+                  caseStatus={caseData.status}
+                  animalType={caseData.animalType || 'Animal'}
                 />
               </View>
             )}
@@ -203,11 +257,11 @@ export default function CoordinatorCaseDetailScreen({ route, navigation }) {
               </View>
             )}
 
-            {/* Manual Assign */}
+            {/* Manual Assign / Reassign */}
             {canAssign && (
               <View style={styles.assignSection}>
                 <AppButton
-                  label="Assign Rescuer Manually"
+                  title={caseData.assignedRescuer ? 'Reassign Rescuer Manually' : 'Assign Rescuer Manually'}
                   size="lg"
                   variant="primary"
                   onPress={handleAssign}
@@ -278,6 +332,18 @@ const styles = StyleSheet.create({
   infoLabel: { fontSize: rs(11), color: colors.soft, fontWeight: '600', textTransform: 'uppercase', letterSpacing: 0.5 },
   infoValue: { fontSize: rs(14), color: colors.ink, marginTop: 2 },
   mapContainer: { marginHorizontal: 14, marginTop: 14, borderRadius: 14, overflow: 'hidden', height: 220 },
+  casePhoto: { width: '100%', height: 210, borderRadius: 12, backgroundColor: '#111' },
+  verifiedCaption: { marginTop: 8, fontSize: rs(12), fontWeight: '700', color: colors.forest },
+  reviewAlertBox: {
+    marginTop: 10,
+    padding: 10,
+    borderRadius: 10,
+    backgroundColor: colors.orangeSoft,
+    borderLeftWidth: 4,
+    borderLeftColor: colors.orange,
+  },
+  reviewAlertTitle: { fontSize: rs(13), fontWeight: '700', color: colors.ink, marginBottom: 2 },
+  reviewAlertBody: { fontSize: rs(12), color: colors.muted, lineHeight: 18 },
   sectionTitle: { fontSize: rs(14), fontWeight: '700', color: colors.ink, marginBottom: 10 },
   rescuerName: { fontSize: rs(16), fontWeight: '700', color: colors.forest },
   rescuerPhone: { fontSize: rs(14), color: colors.muted, marginTop: 3 },

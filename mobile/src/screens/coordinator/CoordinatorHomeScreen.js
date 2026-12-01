@@ -49,23 +49,39 @@ export default function CoordinatorHomeScreen({ navigation }) {
   useFocusEffect(
     useCallback(() => {
       fetchData();
-      timerRef.current = setInterval(fetchData, POLL_MS);
-      return () => clearInterval(timerRef.current);
+
+      let unsubSocket = null;
+      const startPoll = () => {
+        if (!timerRef.current) {
+          timerRef.current = setInterval(fetchData, POLL_MS);
+        }
+      };
+      const stopPoll = () => {
+        if (timerRef.current) {
+          clearInterval(timerRef.current);
+          timerRef.current = null;
+        }
+      };
+
+      socketService
+        .subscribeCoordinatorEvents(() => fetchData())
+        .then((cleanup) => {
+          unsubSocket = cleanup;
+        })
+        .catch(() => startPoll());
+
+      const unsubConn = socketService.onConnectionChange((connected) => {
+        if (connected) stopPoll();
+        else startPoll();
+      });
+
+      return () => {
+        stopPoll();
+        unsubConn();
+        if (unsubSocket) unsubSocket();
+      };
     }, [fetchData])
   );
-
-  // Socket.IO: listen for any case event and refresh stats
-  useEffect(() => {
-    const socket = socketService.getSocket ? socketService.getSocket() : null;
-    if (!socket) return;
-    const refresh = () => fetchData();
-    socket.on('case_assigned', refresh);
-    socket.on('case_status_updated', refresh);
-    return () => {
-      socket.off('case_assigned', refresh);
-      socket.off('case_status_updated', refresh);
-    };
-  }, [fetchData]);
 
   const onRefresh = useCallback(() => {
     setRefreshing(true);
@@ -73,8 +89,9 @@ export default function CoordinatorHomeScreen({ navigation }) {
   }, [fetchData]);
 
   const urgencyColor = (urgency) => {
-    if (urgency === 'critical') return colors.red;
-    if (urgency === 'high') return colors.orange;
+    const u = String(urgency || '').toUpperCase();
+    if (u === 'HIGH' || u === 'CRITICAL') return colors.red;
+    if (u === 'MEDIUM') return colors.orange;
     return colors.forest;
   };
 
@@ -95,9 +112,14 @@ export default function CoordinatorHomeScreen({ navigation }) {
         eyebrow="Emergency Coordinator"
         title="Dashboard"
         right={
-          <TouchableOpacity onPress={signOut} style={styles.logoutBtn}>
-            <Text style={styles.logoutText}>Sign Out</Text>
-          </TouchableOpacity>
+          <View style={styles.headerActions}>
+            <TouchableOpacity onPress={() => navigation.navigate('CoordinatorProfile')} style={styles.logoutBtn}>
+              <Text style={styles.logoutText}>Profile</Text>
+            </TouchableOpacity>
+            <TouchableOpacity onPress={signOut} style={styles.logoutBtn}>
+              <Text style={styles.logoutText}>Sign Out</Text>
+            </TouchableOpacity>
+          </View>
         }
       />
       <ScrollView
@@ -127,24 +149,24 @@ export default function CoordinatorHomeScreen({ navigation }) {
           <Text style={styles.sectionTitle}>Quick Actions</Text>
           <View style={styles.actionRow}>
             <AppButton
-              label="Escalated Cases"
+              title="Escalated Cases"
               size="md"
               variant="primary"
               onPress={() => navigation.navigate('EscalatedCases')}
               style={styles.actionBtn}
             />
             <AppButton
-              label="All Active Cases"
+              title="All Active Cases"
               size="md"
-              variant="secondary"
+              variant="light"
               onPress={() => navigation.navigate('ActiveCases')}
               style={styles.actionBtn}
             />
           </View>
           <AppButton
-            label="Rescuer Directory"
+            title="Rescuer Directory"
             size="md"
-            variant="secondary"
+            variant="light"
             onPress={() => navigation.navigate('CoordinatorRescuers')}
             style={{ marginTop: 10 }}
           />
@@ -162,7 +184,7 @@ export default function CoordinatorHomeScreen({ navigation }) {
                 activeOpacity={0.75}
               >
                 <View style={styles.caseRow}>
-                  <View style={[styles.urgencyDot, { backgroundColor: urgencyColor(c.urgencyLevel) }]} />
+                  <View style={[styles.urgencyDot, { backgroundColor: urgencyColor(c.urgency || c.urgencyLevel) }]} />
                   <View style={styles.caseInfo}>
                     <Text style={styles.caseAnimal}>{c.animalType || 'Animal'} Emergency</Text>
                     <Text style={styles.caseLocation} numberOfLines={1}>
@@ -204,6 +226,7 @@ function StatCard({ label, value, color, textDark }) {
 const styles = StyleSheet.create({
   scroll: { paddingBottom: 40 },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center' },
+  headerActions: { flexDirection: 'row', gap: 8 },
   logoutBtn: { paddingHorizontal: 12, paddingVertical: 6, borderRadius: 8, backgroundColor: 'rgba(255,255,255,0.15)' },
   logoutText: { color: '#fff', fontSize: rs(13), fontWeight: '700' },
   errorBanner: { margin: 16, padding: 12, backgroundColor: colors.orangeSoft, borderRadius: 10, borderWidth: 1, borderColor: colors.orange },

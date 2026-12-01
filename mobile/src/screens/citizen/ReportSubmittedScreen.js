@@ -42,7 +42,9 @@ export default function ReportSubmittedScreen({ navigation, route }) {
           {triage && (
             <View style={styles.triageCard}>
               <Text maxFontSizeMultiplier={1.3} style={styles.triageTitle}>
-                AI Urgency Assessment
+                {triage.isFallback
+                  ? 'Initial Priority Guidance (Standard Rules)'
+                  : 'AI Urgency Assessment'}
               </Text>
 
               <Text maxFontSizeMultiplier={1.3} style={styles.urgency}>

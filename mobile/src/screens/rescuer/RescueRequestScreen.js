@@ -140,6 +140,18 @@ export default function RescueRequestScreen({ route, navigation }) {
           </View>
         )}
 
+        {caseItem.photoVerification?.requiresManualReview ? (
+          <View style={styles.matchingCard}>
+            <Text maxFontSizeMultiplier={1.3} style={styles.matchingTitle}>
+              ⚠ Photo Flagged for Review
+            </Text>
+            <Text maxFontSizeMultiplier={1.3} style={styles.matchingText}>
+              {caseItem.photoVerification.reason ||
+                'Automated verification flagged this photo for manual confirmation.'}
+            </Text>
+          </View>
+        ) : null}
+
         {/* Incident Information Card */}
         <View style={styles.card}>
           <Text maxFontSizeMultiplier={1.3} style={styles.sectionHeader}>Incident Details</Text>

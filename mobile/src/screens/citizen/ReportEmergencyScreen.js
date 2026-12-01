@@ -8,6 +8,7 @@ import {
   TextInput,
   Alert,
   ActivityIndicator,
+  Platform,
 } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
 import * as Location from 'expo-location';
@@ -18,7 +19,10 @@ import ScreenHeader from '../../components/ScreenHeader';
 import SegmentedNav from '../../components/SegmentedNav';
 import { Accent } from '../../components/Heading';
 import { getCurrentCoordinates, reverseGeocode } from '../../services/location';
+import { formatCoordinates } from '../../utils/coordinates';
+import LocationPickerModal from '../../components/LocationPickerModal';
 import { saveReport } from '../../services/storage';
+import { saveGuestTrackingToken } from '../../services/socket';
 import { notify } from '../../services/notify';
 import { useSession } from '../../context/SessionContext';
 import api from '../../services/api';
@@ -45,6 +49,8 @@ export default function ReportEmergencyScreen({ navigation }) {
   const [photo, setPhoto] = useState(null);
   const [photoAsset, setPhotoAsset] = useState(null);
   const [photoUrl, setPhotoUrl] = useState(null);
+  const [photoVerificationToken, setPhotoVerificationToken] = useState(null);
+  const [photoVerification, setPhotoVerification] = useState(null);
   const [checkingPhoto, setCheckingPhoto] = useState(false);
   // { kind: 'invalid' | 'unavailable', message } when the last photo was refused or could not be checked
   const [photoProblem, setPhotoProblem] = useState(null);
@@ -55,11 +61,14 @@ export default function ReportEmergencyScreen({ navigation }) {
   const [location, setLocation] = useState(null);
   const [locating, setLocating] = useState(false);
   const [locationError, setLocationError] = useState('');
+  const [pinPickerVisible, setPinPickerVisible] = useState(false);
 
   const clearPhoto = () => {
     setPhoto(null);
     setPhotoAsset(null);
     setPhotoUrl(null);
+    setPhotoVerificationToken(null);
+    setPhotoVerification(null);
   };
 
   // Every photo (camera or gallery) is sent to the server straight away. The server checks, with AI, that it is
@@ -69,17 +78,21 @@ export default function ReportEmergencyScreen({ navigation }) {
     setPhoto(asset.uri);
     setPhotoAsset(asset);
     setPhotoUrl(null);
+    setPhotoVerificationToken(null);
+    setPhotoVerification(null);
     setPhotoProblem(null);
     setSkipPhoto(false);
     setCheckingPhoto(true);
 
     try {
-      const url = await api.uploadPhoto(asset);
-      setPhotoUrl(url);
+      const uploaded = await api.uploadPhoto(asset);
+      setPhotoUrl(uploaded.url);
+      setPhotoVerificationToken(uploaded.verificationToken || null);
+      setPhotoVerification(uploaded.verification || null);
     } catch (err) {
       if (err.code === 'INVALID_IMAGE') {
         clearPhoto(); // a refused picture is never kept or shown as attached
-        const why = err.reason ? `${err.reason.trim().slice(0, 200)} ` : '';
+        const why = err.reason ? `${err.reason.trim().slice(0, 220)} ` : '';
         const message = `${why}Please take a new photo of the animal yourself, using the camera.`;
         setPhotoProblem({ kind: 'invalid', message });
         notify('Invalid image', `We can't use this picture. ${message}`);
@@ -110,8 +123,9 @@ export default function ReportEmergencyScreen({ navigation }) {
 
       const result = await ImagePicker.launchCameraAsync({
         mediaTypes: ['images'],
-        allowsEditing: true,
-        quality: 0.6, // plenty to recognise an animal, and quicker to send and check
+        allowsEditing: false, // keep full rescue scene uncropped so injuries and context remain intact
+        exif: true,
+        quality: 0.72,
       });
 
       if (!result.canceled && result.assets && result.assets.length > 0) {
@@ -141,8 +155,9 @@ export default function ReportEmergencyScreen({ navigation }) {
 
       const result = await ImagePicker.launchImageLibraryAsync({
         mediaTypes: ['images'],
-        allowsEditing: true,
-        quality: 0.6, // plenty to recognise an animal, and quicker to send and check
+        allowsEditing: false, // avoid square cropping or stripping gallery image context
+        exif: true,
+        quality: 0.72,
       });
 
       if (!result.canceled && result.assets && result.assets.length > 0) {
@@ -169,12 +184,14 @@ export default function ReportEmergencyScreen({ navigation }) {
         setLocationError(
           'Location access is turned off. Allow it in your phone or browser settings so responders can find the animal.'
         );
+        setLocating(false);
         return;
       }
 
       const servicesOn = await Location.hasServicesEnabledAsync();
       if (!servicesOn) {
         setLocationError('Your phone\'s location (GPS) is switched off. Turn it on and try again.');
+        setLocating(false);
         return;
       }
 
@@ -212,6 +229,7 @@ export default function ReportEmergencyScreen({ navigation }) {
         animalType,
         description,
         photoUrl: photoUrlToSend || null,
+        photoVerificationToken: photoUrlToSend ? photoVerificationToken : null,
         latitude: location.latitude,
         longitude: location.longitude,
         address: location.address || '',
@@ -224,8 +242,15 @@ export default function ReportEmergencyScreen({ navigation }) {
       const triageResult = {
         urgency: caseResult?.urgency || 'MEDIUM',
         guidance: response.guidance || 'Keep a safe distance while the responder is on the way.',
+        isFallback: response?.triage?.isFallback ?? true,
+        source: response?.triage?.source || 'fallback',
         animalType,
       };
+
+      // Save guest Socket.IO tracking token so live tracking stays real-time without logging in
+      if (response.trackingToken && caseResult?._id) {
+        await saveGuestTrackingToken(caseResult._id, response.trackingToken);
+      }
 
       // Keep a copy on this phone (this is how a guest finds their reports again)
       await saveReport({
@@ -236,7 +261,7 @@ export default function ReportEmergencyScreen({ navigation }) {
         location,
         urgency: triageResult.urgency,
         guidance: triageResult.guidance,
-        status: 'In Progress',
+        status: caseResult?.status || 'reported',
         createdAt: new Date().toISOString(),
       });
 
@@ -329,8 +354,12 @@ export default function ReportEmergencyScreen({ navigation }) {
           <View style={styles.previewCard}>
             <Image source={{ uri: photo }} style={styles.previewImage} resizeMode="cover" />
 
-            {/* Top Right Status Badge: only a photo that passed the animal check counts as attached */}
-            {photoUrl ? (
+            {/* Top Right Status Badge: reflects server-side verification decision honestly */}
+            {photoUrl && photoVerification?.requiresManualReview ? (
+              <View style={[styles.previewBadge, styles.previewBadgeWarn]}>
+                <Text style={styles.previewBadgeText}>⚠ Flagged for coordinator review</Text>
+              </View>
+            ) : photoUrl ? (
               <View style={styles.previewBadge}>
                 <Text style={styles.previewBadgeText}>✓ Animal photo verified</Text>
               </View>
@@ -421,6 +450,19 @@ export default function ReportEmergencyScreen({ navigation }) {
           </View>
         )}
 
+        {/* Coordinator review note when a borderline photo is uploaded with uncertainty/duplicate flag */}
+        {photoUrl && photoVerification?.requiresManualReview ? (
+          <View style={styles.photoWarnBox}>
+            <Text maxFontSizeMultiplier={1.3} style={styles.photoProblemTitle}>
+              Flagged for Coordinator Review
+            </Text>
+            <Text maxFontSizeMultiplier={1.3} style={styles.photoProblemText}>
+              {photoVerification.reason ||
+                'Your photo was accepted to avoid delaying help, and a coordinator will verify it during dispatch.'}
+            </Text>
+          </View>
+        ) : null}
+
         {/* Why the last photo was refused, or that it could not be checked */}
         {photoProblem ? (
           <View style={photoProblem.kind === 'invalid' ? styles.photoErrorBox : styles.photoWarnBox}>
@@ -495,22 +537,37 @@ export default function ReportEmergencyScreen({ navigation }) {
         <Text maxFontSizeMultiplier={1.3} style={styles.label}>Location</Text>
 
         <AppButton
-          title={location ? 'Location captured' : 'Get my current location'}
+          title={location ? 'Location captured (Tap to refresh GPS)' : 'Get my current location'}
           size="md"
           variant={location ? 'success' : 'accent'}
           loading={locating}
           onPress={getLocation}
         />
 
+        {Platform.OS !== 'web' ? (
+          <AppButton
+            title={location ? '📍 Adjust pin on map' : '🗺️ Choose location on map'}
+            size="sm"
+            variant="outline"
+            style={styles.mapPickerBtn}
+            onPress={() => setPinPickerVisible(true)}
+          />
+        ) : null}
+
         {location ? (
           <View style={styles.locationCard}>
-            <Text maxFontSizeMultiplier={1.3} style={styles.locationLabel}>Your current location</Text>
+            <Text maxFontSizeMultiplier={1.3} style={styles.locationLabel}>Selected animal location</Text>
             <Text maxFontSizeMultiplier={1.3} style={styles.locationAddress}>
               {location.address ||
                 'Location captured. We could not find a street name here, but responders will still receive your exact position.'}
             </Text>
+            <Text maxFontSizeMultiplier={1.3} style={styles.locationCoords}>
+              {formatCoordinates(location.latitude, location.longitude)}
+            </Text>
             <Text maxFontSizeMultiplier={1.3} style={styles.locationHint}>
-              Not where the animal is? Tap the button above to refresh.
+              {Platform.OS !== 'web'
+                ? 'Moved away from the animal? Tap "Adjust pin on map" above to set the exact spot.'
+                : 'Not where the animal is? Tap the button above to refresh.'}
             </Text>
           </View>
         ) : null}
@@ -518,13 +575,15 @@ export default function ReportEmergencyScreen({ navigation }) {
         {locationError ? (
           <View style={styles.locationErrorBox}>
             <Text maxFontSizeMultiplier={1.3} style={styles.locationErrorText}>{locationError}</Text>
-            <AppButton
-              title="Use central Bengaluru instead"
-              size="sm"
-              variant="outline"
-              style={styles.locationFallbackBtn}
-              onPress={useCentralBengaluru}
-            />
+            {(typeof __DEV__ !== 'undefined' && __DEV__) || Platform.OS === 'web' ? (
+              <AppButton
+                title="Use central Bengaluru instead (dev/web only)"
+                size="sm"
+                variant="outline"
+                style={styles.locationFallbackBtn}
+                onPress={useCentralBengaluru}
+              />
+            ) : null}
           </View>
         ) : null}
 
@@ -536,6 +595,17 @@ export default function ReportEmergencyScreen({ navigation }) {
             disabled={submitting || checkingPhoto}
           />
         </View>
+
+        <LocationPickerModal
+          visible={pinPickerVisible}
+          initialLocation={location}
+          onClose={() => setPinPickerVisible(false)}
+          onConfirm={(picked) => {
+            setLocationError('');
+            setLocation(picked);
+            setPinPickerVisible(false);
+          }}
+        />
     </ScreenBackground>
   );
 }
@@ -795,6 +865,10 @@ const styles = StyleSheet.create({
     marginBottom: 18,
   },
 
+  mapPickerBtn: {
+    marginTop: 10,
+  },
+
   locationCard: {
     marginTop: 12,
     padding: 16,
@@ -818,6 +892,13 @@ const styles = StyleSheet.create({
     lineHeight: rs(24),
     fontWeight: '700',
     color: colors.forestDark,
+  },
+
+  locationCoords: {
+    fontSize: rs(12),
+    fontWeight: '600',
+    color: colors.forest,
+    marginTop: 6,
   },
 
   locationHint: {
