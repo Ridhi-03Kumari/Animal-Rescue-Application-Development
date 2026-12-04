@@ -1,6 +1,6 @@
 {
   "expo": {
-    "name": "mobile",
+    "name": "PawSOS",
     "slug": "mobile",
     "version": "1.0.0",
     "orientation": "portrait",
@@ -42,6 +42,12 @@
         }
       ],
       "expo-notifications"
-    ]
+    ],
+    "extra": {
+      "eas": {
+        "projectId": "1fa5d820-cb20-4c10-9bee-0ebc59820f63"
+      }
+    },
+    "owner": "ridhi_31"
   }
 }
