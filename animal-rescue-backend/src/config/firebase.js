@@ -37,9 +37,15 @@ function resolveServiceAccount() {
 
   const projectId = process.env.FIREBASE_PROJECT_ID && process.env.FIREBASE_PROJECT_ID.trim();
   const clientEmail = process.env.FIREBASE_CLIENT_EMAIL && process.env.FIREBASE_CLIENT_EMAIL.trim();
-  const privateKey = process.env.FIREBASE_PRIVATE_KEY
-    ? process.env.FIREBASE_PRIVATE_KEY.trim().replace(/^["']|["']$/g, '').replace(/\\n/g, '\n')
-    : null;
+  // Some hosts (for example Elastic Beanstalk) damage the line breaks in a PEM key, so it can
+  // also be supplied base64 encoded.
+  const encodedKey = process.env.FIREBASE_PRIVATE_KEY_BASE64 && process.env.FIREBASE_PRIVATE_KEY_BASE64.trim();
+  let privateKey = null;
+  if (encodedKey) {
+    privateKey = Buffer.from(encodedKey, 'base64').toString('utf8');
+  } else if (process.env.FIREBASE_PRIVATE_KEY) {
+    privateKey = process.env.FIREBASE_PRIVATE_KEY.trim().replace(/^["']|["']$/g, '').replace(/\\n/g, '\n');
+  }
 
   if (projectId && clientEmail && privateKey) {
     return { projectId, clientEmail, privateKey };

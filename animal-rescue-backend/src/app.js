@@ -24,9 +24,10 @@ const app = express();
 
 const isProduction = process.env.NODE_ENV === 'production';
 
-// Trust the first reverse-proxy hop in production (Render/Railway/Nginx) so rate limiting inspects client IP
+// Trust reverse-proxy hops in production so rate limiting inspects the client IP. One hop suits
+// Render/Railway/Nginx; set TRUST_PROXY_HOPS=2 when a CDN such as CloudFront sits in front of Nginx.
 if (isProduction || process.env.TRUST_PROXY === 'true') {
-  app.set('trust proxy', 1);
+  app.set('trust proxy', Number(process.env.TRUST_PROXY_HOPS) || 1);
 }
 
 // Security headers with Helmet
